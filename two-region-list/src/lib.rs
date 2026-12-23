@@ -266,3 +266,142 @@ mod tests {
         assert_eq!(copies, 1);
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use super::*;
+    use proptest::{collection::vec, prelude::*, test_runner::RngSeed};
+
+    #[derive(Clone, Debug)]
+    enum Step {
+        Move(usize, usize, usize),
+        Remove(usize, usize),
+        Link(bool),
+    }
+
+    fn steps() -> impl Strategy<Value = Vec<Step>> {
+        let item = 0..INITIAL_ITEMS.len();
+        vec(
+            prop_oneof![
+                6 => (0..2usize, item.clone(), 0..INITIAL_ITEMS.len()).prop_map(|(r, i, to)| Step::Move(r, i, to)),
+                1 => (0..2usize, item).prop_map(|(r, i)| Step::Remove(r, i)),
+                3 => any::<bool>().prop_map(Step::Link),
+            ],
+            0..40,
+        )
+    }
+
+    /// Fixed seed, so that every run checks the same cases.
+    fn config() -> ProptestConfig {
+        ProptestConfig {
+            cases: 400,
+            rng_seed: RngSeed::Fixed(20_251),
+            failure_persistence: None,
+            ..ProptestConfig::default()
+        }
+    }
+
+    fn order(list: &TwoRegionList, region: usize) -> Vec<String> {
+        let items = list.regions[region].replica.visible_items();
+        items.into_iter().map(|item| item.value).collect()
+    }
+
+    /// Applies a step. Returns `None` when the region no longer has the item.
+    fn apply(list: &mut TwoRegionList, step: &Step) -> Option<WriteOutcome> {
+        match *step {
+            Step::Link(connected) => {
+                list.set_connected(connected);
+                None
+            }
+            Step::Move(region, item, index) => {
+                let present = order(list, region);
+                let name = INITIAL_ITEMS[item];
+                present.iter().any(|other| other == name).then(|| {
+                    let index = index.min(present.len() - 1);
+                    list.write(region, |r| r.move_to_index(&ItemId::new(name), index))
+                        .unwrap()
+                })
+            }
+            Step::Remove(region, item) => {
+                let name = INITIAL_ITEMS[item];
+                order(list, region)
+                    .iter()
+                    .any(|other| other == name)
+                    .then(|| {
+                        list.write(region, |r| r.delete(&ItemId::new(name)))
+                            .unwrap()
+                    })
+            }
+        }
+    }
+
+    proptest! {
+        #![proptest_config(config())]
+
+        /// Two plain lists say what a single leader must produce.
+        #[test]
+        fn one_leader_matches_a_plain_list(steps in steps()) {
+            let mut list = TwoRegionList::with_rule(WriteRule::Leader).unwrap();
+            let mut leader: Vec<&str> = INITIAL_ITEMS.to_vec();
+            let mut follower = leader.clone();
+            let mut connected = true;
+            for step in &steps {
+                // While the link is cut, the follower may still show what the leader removed.
+                let outcome = apply(&mut list, step);
+                let (region, item) = match *step {
+                    Step::Link(link) => {
+                        connected = link;
+                        (LEADER, None)
+                    }
+                    Step::Move(region, item, _) | Step::Remove(region, item) => (region, Some(item)),
+                };
+                let reachable = connected || region == LEADER;
+                if let Some(item) = item.map(|item| INITIAL_ITEMS[item]) {
+                    let shown = if region == LEADER { &leader } else { &follower };
+                    let expected = shown.contains(&item).then_some(if reachable {
+                        WriteOutcome::Accepted
+                    } else {
+                        WriteOutcome::LeaderUnreachable
+                    });
+                    prop_assert_eq!(outcome, expected);
+                    if expected == Some(WriteOutcome::Accepted) {
+                        leader.retain(|other| *other != item);
+                        if let Step::Move(_, _, index) = *step {
+                            leader.insert(index.min(leader.len()), item);
+                        }
+                    }
+                }
+                if connected {
+                    follower.clone_from(&leader);
+                }
+                prop_assert_eq!(&order(&list, 0), &leader);
+                prop_assert_eq!(&order(&list, 1), &follower);
+            }
+        }
+
+        #[test]
+        fn two_writers_agree_whenever_the_link_works(steps in steps()) {
+            let mut list = TwoRegionList::with_rule(WriteRule::EveryRegion).unwrap();
+            let mut removed = Vec::new();
+            for step in &steps {
+                let outcome = apply(&mut list, step);
+                prop_assert_ne!(outcome, Some(WriteOutcome::LeaderUnreachable));
+                if let (Step::Remove(_, item), Some(_)) = (step, outcome) {
+                    removed.push(INITIAL_ITEMS[*item]);
+                }
+                if list.connected {
+                    prop_assert!(list.same_state());
+                    prop_assert_eq!(order(&list, 0), order(&list, 1));
+                }
+            }
+            list.set_connected(true);
+            prop_assert!(list.same_state());
+            // No item appears twice, and only a removed one may be missing. A later move in the
+            // other region can bring a removed item back, as `crdt-lab` documents.
+            for item in INITIAL_ITEMS {
+                let copies = order(&list, 0).iter().filter(|shown| *shown == item).count();
+                prop_assert!(copies == 1 || (copies == 0 && removed.contains(&item)));
+            }
+        }
+    }
+}

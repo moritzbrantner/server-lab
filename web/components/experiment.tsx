@@ -98,11 +98,14 @@ export function SeedControl(props: { value: number; onCommit(seed: number): void
   return <NumericControl label="Seed" integer min={0} max={4294967295} {...props} />;
 }
 
-export function Presets(props: { items: readonly (readonly [string, () => void])[] }) {
+export function Presets(props: {
+  items: readonly (readonly [string, () => void])[];
+  disabled?: boolean;
+}) {
   return (
     <div role="group" aria-label="Examples" className="grid grid-cols-2 gap-2">
       {props.items.map(([label, apply]) => (
-        <Button key={label} size="sm" variant="outline" onClick={apply}>
+        <Button key={label} size="sm" variant="outline" disabled={props.disabled} onClick={apply}>
           {label}
         </Button>
       ))}
@@ -144,13 +147,19 @@ export function SelectControl<Value extends string>(props: {
 export function SwitchControl(props: {
   label: string;
   checked: boolean;
+  disabled?: boolean;
   onChange(checked: boolean): void;
 }) {
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-3 text-sm">
       <label htmlFor={id}>{props.label}</label>
-      <Switch id={id} checked={props.checked} onCheckedChange={props.onChange} />
+      <Switch
+        id={id}
+        checked={props.checked}
+        disabled={props.disabled}
+        onCheckedChange={props.onChange}
+      />
     </div>
   );
 }

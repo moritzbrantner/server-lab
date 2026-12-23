@@ -1,0 +1,470 @@
+[
+  {
+    "id": "sharding",
+    "seed": 0,
+    "results": [
+      {
+        "variant": "modulo",
+        "size": 250,
+        "counts": {
+          "keys": 250,
+          "moved_keys": 224,
+          "fullest_node_keys": 38
+        }
+      },
+      {
+        "variant": "modulo",
+        "size": 500,
+        "counts": {
+          "keys": 500,
+          "moved_keys": 449,
+          "fullest_node_keys": 71
+        }
+      },
+      {
+        "variant": "modulo",
+        "size": 1000,
+        "counts": {
+          "keys": 1000,
+          "moved_keys": 899,
+          "fullest_node_keys": 124
+        }
+      },
+      {
+        "variant": "modulo",
+        "size": 2000,
+        "counts": {
+          "keys": 2000,
+          "moved_keys": 1804,
+          "fullest_node_keys": 246
+        }
+      },
+      {
+        "variant": "modulo",
+        "size": 4000,
+        "counts": {
+          "keys": 4000,
+          "moved_keys": 3598,
+          "fullest_node_keys": 480
+        }
+      },
+      {
+        "variant": "ring-1",
+        "size": 250,
+        "counts": {
+          "keys": 250,
+          "moved_keys": 24,
+          "fullest_node_keys": 67
+        }
+      },
+      {
+        "variant": "ring-1",
+        "size": 500,
+        "counts": {
+          "keys": 500,
+          "moved_keys": 52,
+          "fullest_node_keys": 143
+        }
+      },
+      {
+        "variant": "ring-1",
+        "size": 1000,
+        "counts": {
+          "keys": 1000,
+          "moved_keys": 101,
+          "fullest_node_keys": 293
+        }
+      },
+      {
+        "variant": "ring-1",
+        "size": 2000,
+        "counts": {
+          "keys": 2000,
+          "moved_keys": 211,
+          "fullest_node_keys": 586
+        }
+      },
+      {
+        "variant": "ring-1",
+        "size": 4000,
+        "counts": {
+          "keys": 4000,
+          "moved_keys": 405,
+          "fullest_node_keys": 1209
+        }
+      },
+      {
+        "variant": "ring-100",
+        "size": 250,
+        "counts": {
+          "keys": 250,
+          "moved_keys": 25,
+          "fullest_node_keys": 39
+        }
+      },
+      {
+        "variant": "ring-100",
+        "size": 500,
+        "counts": {
+          "keys": 500,
+          "moved_keys": 63,
+          "fullest_node_keys": 64
+        }
+      },
+      {
+        "variant": "ring-100",
+        "size": 1000,
+        "counts": {
+          "keys": 1000,
+          "moved_keys": 126,
+          "fullest_node_keys": 126
+        }
+      },
+      {
+        "variant": "ring-100",
+        "size": 2000,
+        "counts": {
+          "keys": 2000,
+          "moved_keys": 226,
+          "fullest_node_keys": 265
+        }
+      },
+      {
+        "variant": "ring-100",
+        "size": 4000,
+        "counts": {
+          "keys": 4000,
+          "moved_keys": 441,
+          "fullest_node_keys": 531
+        }
+      }
+    ]
+  },
+  {
+    "id": "slow-replica",
+    "seed": 24311,
+    "results": [
+      {
+        "variant": "round-robin",
+        "size": 100,
+        "counts": {
+          "completed": 94,
+          "dropped": 6,
+          "waited_ms": 8070
+        }
+      },
+      {
+        "variant": "round-robin",
+        "size": 200,
+        "counts": {
+          "completed": 180,
+          "dropped": 20,
+          "waited_ms": 15830
+        }
+      },
+      {
+        "variant": "round-robin",
+        "size": 400,
+        "counts": {
+          "completed": 353,
+          "dropped": 47,
+          "waited_ms": 32060
+        }
+      },
+      {
+        "variant": "round-robin",
+        "size": 800,
+        "counts": {
+          "completed": 697,
+          "dropped": 103,
+          "waited_ms": 63080
+        }
+      },
+      {
+        "variant": "round-robin",
+        "size": 1600,
+        "counts": {
+          "completed": 1386,
+          "dropped": 214,
+          "waited_ms": 125810
+        }
+      },
+      {
+        "variant": "random",
+        "size": 100,
+        "counts": {
+          "completed": 92,
+          "dropped": 8,
+          "waited_ms": 11210
+        }
+      },
+      {
+        "variant": "random",
+        "size": 200,
+        "counts": {
+          "completed": 181,
+          "dropped": 19,
+          "waited_ms": 20900
+        }
+      },
+      {
+        "variant": "random",
+        "size": 400,
+        "counts": {
+          "completed": 353,
+          "dropped": 47,
+          "waited_ms": 39670
+        }
+      },
+      {
+        "variant": "random",
+        "size": 800,
+        "counts": {
+          "completed": 694,
+          "dropped": 106,
+          "waited_ms": 77190
+        }
+      },
+      {
+        "variant": "random",
+        "size": 1600,
+        "counts": {
+          "completed": 1402,
+          "dropped": 198,
+          "waited_ms": 162690
+        }
+      },
+      {
+        "variant": "least-connections",
+        "size": 100,
+        "counts": {
+          "completed": 100,
+          "dropped": 0,
+          "waited_ms": 600
+        }
+      },
+      {
+        "variant": "least-connections",
+        "size": 200,
+        "counts": {
+          "completed": 200,
+          "dropped": 0,
+          "waited_ms": 1300
+        }
+      },
+      {
+        "variant": "least-connections",
+        "size": 400,
+        "counts": {
+          "completed": 400,
+          "dropped": 0,
+          "waited_ms": 2650
+        }
+      },
+      {
+        "variant": "least-connections",
+        "size": 800,
+        "counts": {
+          "completed": 800,
+          "dropped": 0,
+          "waited_ms": 5400
+        }
+      },
+      {
+        "variant": "least-connections",
+        "size": 1600,
+        "counts": {
+          "completed": 1600,
+          "dropped": 0,
+          "waited_ms": 10850
+        }
+      }
+    ]
+  },
+  {
+    "id": "host-failure",
+    "seed": 0,
+    "results": [
+      {
+        "variant": "round-robin",
+        "size": 15,
+        "counts": {
+          "rooms_kept": 4,
+          "extra_moves": 5,
+          "fullest_process_units": 12
+        }
+      },
+      {
+        "variant": "round-robin",
+        "size": 30,
+        "counts": {
+          "rooms_kept": 8,
+          "extra_moves": 12,
+          "fullest_process_units": 15
+        }
+      },
+      {
+        "variant": "round-robin",
+        "size": 60,
+        "counts": {
+          "rooms_kept": 20,
+          "extra_moves": 20,
+          "fullest_process_units": 30
+        }
+      },
+      {
+        "variant": "round-robin",
+        "size": 120,
+        "counts": {
+          "rooms_kept": 40,
+          "extra_moves": 40,
+          "fullest_process_units": 60
+        }
+      },
+      {
+        "variant": "round-robin",
+        "size": 240,
+        "counts": {
+          "rooms_kept": 80,
+          "extra_moves": 80,
+          "fullest_process_units": 120
+        }
+      },
+      {
+        "variant": "least-loaded",
+        "size": 15,
+        "counts": {
+          "rooms_kept": 1,
+          "extra_moves": 9,
+          "fullest_process_units": 10
+        }
+      },
+      {
+        "variant": "least-loaded",
+        "size": 30,
+        "counts": {
+          "rooms_kept": 2,
+          "extra_moves": 18,
+          "fullest_process_units": 18
+        }
+      },
+      {
+        "variant": "least-loaded",
+        "size": 60,
+        "counts": {
+          "rooms_kept": 8,
+          "extra_moves": 32,
+          "fullest_process_units": 33
+        }
+      },
+      {
+        "variant": "least-loaded",
+        "size": 120,
+        "counts": {
+          "rooms_kept": 17,
+          "extra_moves": 65,
+          "fullest_process_units": 63
+        }
+      },
+      {
+        "variant": "least-loaded",
+        "size": 240,
+        "counts": {
+          "rooms_kept": 35,
+          "extra_moves": 131,
+          "fullest_process_units": 123
+        }
+      },
+      {
+        "variant": "rendezvous",
+        "size": 15,
+        "counts": {
+          "rooms_kept": 10,
+          "extra_moves": 0,
+          "fullest_process_units": 12
+        }
+      },
+      {
+        "variant": "rendezvous",
+        "size": 30,
+        "counts": {
+          "rooms_kept": 17,
+          "extra_moves": 0,
+          "fullest_process_units": 27
+        }
+      },
+      {
+        "variant": "rendezvous",
+        "size": 60,
+        "counts": {
+          "rooms_kept": 40,
+          "extra_moves": 0,
+          "fullest_process_units": 48
+        }
+      },
+      {
+        "variant": "rendezvous",
+        "size": 120,
+        "counts": {
+          "rooms_kept": 82,
+          "extra_moves": 0,
+          "fullest_process_units": 88
+        }
+      },
+      {
+        "variant": "rendezvous",
+        "size": 240,
+        "counts": {
+          "rooms_kept": 149,
+          "extra_moves": 0,
+          "fullest_process_units": 157
+        }
+      },
+      {
+        "variant": "power-of-two",
+        "size": 15,
+        "counts": {
+          "rooms_kept": 4,
+          "extra_moves": 6,
+          "fullest_process_units": 10
+        }
+      },
+      {
+        "variant": "power-of-two",
+        "size": 30,
+        "counts": {
+          "rooms_kept": 8,
+          "extra_moves": 11,
+          "fullest_process_units": 19
+        }
+      },
+      {
+        "variant": "power-of-two",
+        "size": 60,
+        "counts": {
+          "rooms_kept": 13,
+          "extra_moves": 25,
+          "fullest_process_units": 37
+        }
+      },
+      {
+        "variant": "power-of-two",
+        "size": 120,
+        "counts": {
+          "rooms_kept": 34,
+          "extra_moves": 41,
+          "fullest_process_units": 73
+        }
+      },
+      {
+        "variant": "power-of-two",
+        "size": 240,
+        "counts": {
+          "rooms_kept": 70,
+          "extra_moves": 86,
+          "fullest_process_units": 132
+        }
+      }
+    ]
+  }
+]

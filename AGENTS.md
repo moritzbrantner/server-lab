@@ -28,6 +28,10 @@ Run the checks that match the changed surface before opening a pull request.
 - `bun run test:browser` for changes that a visitor can see
 - `bun test ../authoritative/web-tests`
 
+Property tests in `web/test/properties/` and `two-region-list/` use fixed seeds. `web/test/journeys/` holds a state machine of the site, from which Playwright journeys are planned. Write its expectations by hand; it must not import from the site.
+
+`web/lib/workloads.ts` defines the deterministic cost workloads and `.performance/results.json` holds their committed counts, which `bun run check` compares exactly. The costs page charts that file. After an intended change, run `bun run performance update` in `web/` and explain the difference in the pull request. Never add a wall-clock time to the results.
+
 ## Website
 
 `web/` uses the stack shared by all labs: Next.js static export, React, TypeScript, Tailwind 4 and `@moritzbrantner/ui`, with Bun for installs, scripts and unit tests and Playwright for browser tests. `web/lib/pages.ts` lists every page. The models in `web/lib/` do not import React. The two-writer page runs `two-region-list/`, a Rust crate that takes its replication rules from `crdt-lab`; change those rules there.

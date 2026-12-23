@@ -155,6 +155,13 @@ export function hashString(value: string): number {
     hash ^= value.charCodeAt(index);
     hash = Math.imul(hash, 0x01000193);
   }
+  // FNV-1a alone gives names like key-1 and key-2 almost the same high bits, so they would sit next
+  // to each other on the ring. The final mix of MurmurHash3 spreads them.
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x85ebca6b);
+  hash ^= hash >>> 13;
+  hash = Math.imul(hash, 0xc2b2ae35);
+  hash ^= hash >>> 16;
   return hash >>> 0;
 }
 

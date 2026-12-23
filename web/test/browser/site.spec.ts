@@ -24,7 +24,7 @@ test.beforeEach(({ page }) => {
 });
 test.afterEach(() => expect(problems).toEqual([]));
 
-for (const { path, title } of pages) {
+for (const { path, title } of [...pages, { path: "/costs/", title: "What each choice costs" }]) {
   test(`${path} opens and fits the screen`, async ({ page }) => {
     await open(page, path);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
@@ -122,6 +122,25 @@ test("two regions accept conflicting edits and agree afterwards", async ({ page 
   await expect(status).toContainText("Both regions show the same list.");
   expect(await lists[0].allInnerTexts()).toEqual(await lists[1].allInnerTexts());
   await expect(lists[0]).toHaveCount(4);
+});
+
+test("the two-writer page waits for its module before it takes edits", async ({ page }) => {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/*.wasm", async (route) => {
+    await released;
+    await route.continue();
+  });
+  await open(page, "/replication/two-writers/");
+  const preset = page.getByRole("button", { name: "Same item moved" });
+  const link = page.getByRole("switch", { name: "Link between the regions" });
+  await expect(preset).toBeDisabled();
+  await expect(link).toBeDisabled();
+  release();
+  await expect(preset).toBeEnabled();
+  await expect(link).toBeEnabled();
 });
 
 test("with one leader, the cut-off region cannot edit", async ({ page }) => {

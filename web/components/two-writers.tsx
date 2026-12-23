@@ -92,12 +92,14 @@ export function TwoWritersExperiment() {
           <SwitchControl
             label="Link between the regions"
             checked={view?.connected ?? true}
+            disabled={!view}
             onChange={(connected) => {
               setMessage("");
               change((current) => current.set_connected(connected));
             }}
           />
           <Presets
+            disabled={!view}
             items={[
               [
                 "Same item moved",
