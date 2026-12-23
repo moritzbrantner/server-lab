@@ -8,8 +8,10 @@ const nextConfig: NextConfig = {
   output: "export",
   trailingSlash: true,
   basePath,
+  // Both are used from source, which needs no build when they are installed.
+  transpilePackages: ["@moritzbrantner/charts", "@moritzbrantner/tables"],
   images: { unoptimized: true },
-  // The costs page imports `.performance/results.json` from the repository root.
+  // The benchmarks page imports `.performance/results.json` from the repository root.
   turbopack: { root: path.join(import.meta.dirname, "..") },
 };
 

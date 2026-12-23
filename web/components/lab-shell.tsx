@@ -23,13 +23,23 @@ export function LabShell({ children }: { children: ReactNode }) {
           href: topic.pages[0].path,
           active: topic === current,
         })),
-        { label: "Costs", href: "/costs/", active: pathname === "/costs/" },
+        { label: "Benchmarks", href: "/benchmarks/", active: pathname === "/benchmarks/" },
       ]}
       builtWith={[
         {
           label: "ui",
           href: "https://github.com/moritzbrantner/ui",
           description: "Components, theme and this page frame.",
+        },
+        {
+          label: "charts",
+          href: "https://github.com/moritzbrantner/charts",
+          description: "The charts of the benchmarks.",
+        },
+        {
+          label: "tables",
+          href: "https://github.com/moritzbrantner/tables",
+          description: "The table of all counts.",
         },
         {
           label: "crdt-lab",

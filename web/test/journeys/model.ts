@@ -48,11 +48,11 @@ type Shown = {
   workload?: string;
 };
 
-const costs = { heading: "What each choice costs", topic: "Costs", siblings: {} };
+const benchmarks = { heading: "What each choice costs", topic: "Benchmarks", siblings: {} };
 export const workloads = {
-  "Adding a shard": "/costs/",
-  "One slow replica": "/costs/?workload=slow-replica",
-  "Losing a host": "/costs/?workload=host-failure",
+  "Adding a shard": "/benchmarks/",
+  "One slow replica": "/benchmarks/?workload=slow-replica",
+  "Losing a host": "/benchmarks/?workload=host-failure",
 };
 
 /** Every address of the site. */
@@ -74,7 +74,7 @@ export const addresses: Record<string, Shown> = {
     ),
   ),
   ...Object.fromEntries(
-    Object.entries(workloads).map(([workload, address]) => [address, { ...costs, workload }]),
+    Object.entries(workloads).map(([workload, address]) => [address, { ...benchmarks, workload }]),
   ),
 };
 
@@ -113,7 +113,7 @@ export type Event =
   | { type: "CHANGE" | "COUNT AGAIN" | "BACK" | "FORWARD" | "RELOAD" };
 
 export const events: Event[] = [
-  ...[...Object.keys(topics), "Costs"].map((link) => ({ type: "TOPIC" as const, link })),
+  ...[...Object.keys(topics), "Benchmarks"].map((link) => ({ type: "TOPIC" as const, link })),
   ...[...new Set(Object.values(addresses).flatMap(({ siblings }) => Object.keys(siblings)))].map(
     (link) => ({ type: "PAGE" as const, link }),
   ),
@@ -128,7 +128,7 @@ export const events: Event[] = [
 type Context = {
   history: string[];
   at: number;
-  /** The visitor changed the experiment, or counted again on the costs page. */
+  /** The visitor changed the experiment, or counted again on the benchmarks page. */
   changed: boolean;
 };
 export type State = SnapshotFrom<typeof machine>;
@@ -152,7 +152,7 @@ function step(context: Context, event: Event): Context | undefined {
     case "TOPIC":
       return visit(
         context,
-        event.link === "Costs" ? "/costs/" : Object.keys(topics[event.link]!)[0]!,
+        event.link === "Benchmarks" ? "/benchmarks/" : Object.keys(topics[event.link]!)[0]!,
       );
     case "PAGE": {
       const target = shown.siblings[event.link];

@@ -132,7 +132,7 @@ bun run test:browser
 
 The browser tests use the main control of every page on desktop and phone, and follow journeys planned from a state machine of the site. Property tests compare the models with slower independent versions, for example a queue that is stepped every millisecond.
 
-The [costs page](https://moritzbrantner.github.io/server-lab/costs/) charts deterministic counts from `.performance/results.json`: moved keys, dropped and waiting requests, and moved rooms. `bun run check` reproduces them exactly, and CI also writes them as [Performance Evidence](https://github.com/moritzbrantner/performance-evidence). They describe the models, not real servers.
+The [benchmarks page](https://moritzbrantner.github.io/server-lab/benchmarks/) charts deterministic counts from `.performance/results.json`: moved keys, dropped and waiting requests, and moved rooms. `bun run check` reproduces them exactly, and CI also writes them as [Performance Evidence](https://github.com/moritzbrantner/performance-evidence). They describe the models, not real servers.
 
 ### Native Rust
 

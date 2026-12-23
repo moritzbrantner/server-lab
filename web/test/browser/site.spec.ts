@@ -24,7 +24,10 @@ test.beforeEach(({ page }) => {
 });
 test.afterEach(() => expect(problems).toEqual([]));
 
-for (const { path, title } of [...pages, { path: "/costs/", title: "What each choice costs" }]) {
+for (const { path, title } of [
+  ...pages,
+  { path: "/benchmarks/", title: "What each choice costs" },
+]) {
   test(`${path} opens and fits the screen`, async ({ page }) => {
     await open(page, path);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
@@ -223,4 +226,23 @@ test("the page links to the other labs", async ({ page }) => {
   await expect(
     page.getByRole("contentinfo").getByRole("link", { name: /CRDT Lab/ }),
   ).toHaveAttribute("href", /crdt-lab/);
+});
+
+test("a benchmark chart reads out the numbers of the table", async ({ page }) => {
+  await open(page, "/benchmarks/?workload=slow-replica");
+  const surface = page.getByRole("region", { name: "Waiting time" });
+  const legend = surface.locator("figcaption");
+
+  for (const line of await surface.locator("polyline").all()) {
+    await expect(line).not.toHaveCSS("stroke", "none");
+  }
+  await surface.getByRole("slider").press("Home");
+  await expect(legend).toContainText("Requests 100");
+  await surface.getByRole("slider").press("End");
+  await expect(legend).toContainText("Requests 1,600");
+  const largest = page.getByRole("row").filter({ has: page.locator('td:text-is("1,600")') });
+  await expect(largest).toHaveCount(3);
+  for (const waited of await largest.locator("td:last-child").allInnerTexts()) {
+    await expect(legend).toContainText(`${waited} ms`);
+  }
 });
