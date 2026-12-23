@@ -109,9 +109,7 @@ function mean(values: readonly number[]): number | null {
 }
 
 function roomLatency(room: RoomWorkload, regionId: GlobalRegionId) {
-  const rtts = room.participantSites.map(
-    (siteId) => site(siteId).baseRttMs[regionId],
-  );
+  const rtts = room.participantSites.map((siteId) => site(siteId).baseRttMs[regionId]);
   return {
     averageRttMs: mean(rtts) ?? 0,
     worstRttMs: Math.max(...rtts),
@@ -131,17 +129,11 @@ function regionOrder(regionId: GlobalRegionId): number {
   return GLOBAL_REGIONS.findIndex((region) => region.id === regionId);
 }
 
-function compareRegions(
-  left: GlobalRegionId,
-  right: GlobalRegionId,
-): number {
+function compareRegions(left: GlobalRegionId, right: GlobalRegionId): number {
   return regionOrder(left) - regionOrder(right);
 }
 
-export function generateRoomWorkload(
-  roomCount: number,
-  profile: TrafficProfile,
-): RoomWorkload[] {
+export function generateRoomWorkload(roomCount: number, profile: TrafficProfile): RoomWorkload[] {
   const count = clampInteger(roomCount, 1, 240);
   const pattern = PROFILE_PATTERNS[profile];
   return Array.from({ length: count }, (_, index) => ({
@@ -167,14 +159,13 @@ function chooseLatencyRegion(
   candidates: readonly RegionCapacity[],
   metric: "average" | "worst",
 ): GlobalRegionId {
-  return [...candidates]
-    .sort((left, right) => {
-      const leftLatency = roomLatency(room, left.regionId);
-      const rightLatency = roomLatency(room, right.regionId);
-      const leftScore = metric === "average" ? leftLatency.averageRttMs : leftLatency.worstRttMs;
-      const rightScore = metric === "average" ? rightLatency.averageRttMs : rightLatency.worstRttMs;
-      return leftScore - rightScore || compareRegions(left.regionId, right.regionId);
-    })[0]!.regionId;
+  return [...candidates].sort((left, right) => {
+    const leftLatency = roomLatency(room, left.regionId);
+    const rightLatency = roomLatency(room, right.regionId);
+    const leftScore = metric === "average" ? leftLatency.averageRttMs : leftLatency.worstRttMs;
+    const rightScore = metric === "average" ? rightLatency.averageRttMs : rightLatency.worstRttMs;
+    return leftScore - rightScore || compareRegions(left.regionId, right.regionId);
+  })[0]!.regionId;
 }
 
 function chooseLoadAwareRegion(
@@ -182,27 +173,25 @@ function chooseLoadAwareRegion(
   candidates: readonly RegionCapacity[],
   usedByRegion: ReadonlyMap<GlobalRegionId, number>,
 ): GlobalRegionId {
-  return [...candidates]
-    .sort((left, right) => {
-      const score = (candidate: RegionCapacity) => {
-        const used = usedByRegion.get(candidate.regionId) ?? 0;
-        const utilization = candidate.capacityUnits === 0 ? 1 : used / candidate.capacityUnits;
-        return roomLatency(room, candidate.regionId).averageRttMs + utilization * LOAD_PENALTY_MS;
-      };
-      return score(left) - score(right) || compareRegions(left.regionId, right.regionId);
-    })[0]!.regionId;
+  return [...candidates].sort((left, right) => {
+    const score = (candidate: RegionCapacity) => {
+      const used = usedByRegion.get(candidate.regionId) ?? 0;
+      const utilization = candidate.capacityUnits === 0 ? 1 : used / candidate.capacityUnits;
+      return roomLatency(room, candidate.regionId).averageRttMs + utilization * LOAD_PENALTY_MS;
+    };
+    return score(left) - score(right) || compareRegions(left.regionId, right.regionId);
+  })[0]!.regionId;
 }
 
 function chooseRendezvousRegion(
   room: RoomWorkload,
   candidates: readonly RegionCapacity[],
 ): GlobalRegionId {
-  return [...candidates]
-    .sort((left, right) => {
-      const leftHash = stableHash(`${room.roomId}|${left.regionId}`);
-      const rightHash = stableHash(`${room.roomId}|${right.regionId}`);
-      return rightHash - leftHash || compareRegions(left.regionId, right.regionId);
-    })[0]!.regionId;
+  return [...candidates].sort((left, right) => {
+    const leftHash = stableHash(`${room.roomId}|${left.regionId}`);
+    const rightHash = stableHash(`${room.roomId}|${right.regionId}`);
+    return rightHash - leftHash || compareRegions(left.regionId, right.regionId);
+  })[0]!.regionId;
 }
 
 function choosePowerOfTwoRegion(
@@ -216,19 +205,18 @@ function choosePowerOfTwoRegion(
     return rightHash - leftHash || compareRegions(left.regionId, right.regionId);
   });
   const choices = hashed.slice(0, Math.min(2, hashed.length));
-  return choices
-    .sort((left, right) => {
-      const utilization = (candidate: RegionCapacity) =>
-        (usedByRegion.get(candidate.regionId) ?? 0) / candidate.capacityUnits;
-      const loadDifference = utilization(left) - utilization(right);
-      if (loadDifference !== 0) {
-        return loadDifference;
-      }
-      const latencyDifference =
-        roomLatency(room, left.regionId).averageRttMs -
-        roomLatency(room, right.regionId).averageRttMs;
-      return latencyDifference || compareRegions(left.regionId, right.regionId);
-    })[0]!.regionId;
+  return choices.sort((left, right) => {
+    const utilization = (candidate: RegionCapacity) =>
+      (usedByRegion.get(candidate.regionId) ?? 0) / candidate.capacityUnits;
+    const loadDifference = utilization(left) - utilization(right);
+    if (loadDifference !== 0) {
+      return loadDifference;
+    }
+    const latencyDifference =
+      roomLatency(room, left.regionId).averageRttMs -
+      roomLatency(room, right.regionId).averageRttMs;
+    return latencyDifference || compareRegions(left.regionId, right.regionId);
+  })[0]!.regionId;
 }
 
 function chooseRegion(
@@ -334,9 +322,7 @@ export function compareRegionFailure(
     })),
   );
 
-  const failureByRoom = new Map(
-    failure.rooms.map((placement) => [placement.roomId, placement]),
-  );
+  const failureByRoom = new Map(failure.rooms.map((placement) => [placement.roomId, placement]));
   let forcedMoves = 0;
   let extraMoves = 0;
   let unchangedRooms = 0;

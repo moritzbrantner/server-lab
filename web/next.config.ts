@@ -1,16 +1,12 @@
 import type { NextConfig } from "next";
 
-const onGitHubPages = process.env.GITHUB_ACTIONS === "true";
-const repositoryName = "server-lab";
+import { basePath } from "./lib/site";
 
 const nextConfig: NextConfig = {
   output: "export",
   trailingSlash: true,
-  images: {
-    unoptimized: true,
-  },
-  basePath: onGitHubPages ? `/${repositoryName}` : "",
-  assetPrefix: onGitHubPages ? `/${repositoryName}/` : undefined,
+  basePath,
+  images: { unoptimized: true },
 };
 
 export default nextConfig;

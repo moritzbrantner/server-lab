@@ -3,3 +3,7 @@ web/.next/
 web/out/
 web/node_modules/
 .DS_Store
+web/wasm/
+web/test-results/
+web/playwright-report/
+*.tsbuildinfo

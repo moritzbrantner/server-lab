@@ -1,7 +1,4 @@
-import {
-  GLOBAL_REGIONS,
-  type GlobalRegionId,
-} from "./global-ingress";
+import { GLOBAL_REGIONS, type GlobalRegionId } from "./global-ingress";
 
 export type ServerDistributionPolicy =
   | "round-robin"
@@ -67,16 +64,11 @@ function stableHash(value: string): number {
   return hash >>> 0;
 }
 
-function byProcessId(
-  left: ServerProcessDefinition,
-  right: ServerProcessDefinition,
-): number {
+function byProcessId(left: ServerProcessDefinition, right: ServerProcessDefinition): number {
   return left.processId.localeCompare(right.processId);
 }
 
-export function buildServerTopology(
-  capacityUnitsPerProcess = 60,
-): ServerProcessDefinition[] {
+export function buildServerTopology(capacityUnitsPerProcess = 60): ServerProcessDefinition[] {
   return GLOBAL_REGIONS.flatMap((region) =>
     ["a", "b"].flatMap((hostSuffix) => {
       const hostId = `${region.id}-host-${hostSuffix}`;
@@ -203,10 +195,7 @@ export function distributeRooms(
       selected.processId,
       (usedByProcess.get(selected.processId) ?? 0) + room.demandUnits,
     );
-    countByProcess.set(
-      selected.processId,
-      (countByProcess.get(selected.processId) ?? 0) + 1,
-    );
+    countByProcess.set(selected.processId, (countByProcess.get(selected.processId) ?? 0) + 1);
     assignments.push({
       roomId: room.roomId,
       regionId: room.regionId,
@@ -223,14 +212,11 @@ export function distributeRooms(
       ...process,
       usedUnits,
       roomCount: countByProcess.get(process.processId) ?? 0,
-      utilization:
-        process.capacityUnits === 0 ? 0 : usedUnits / process.capacityUnits,
+      utilization: process.capacityUnits === 0 ? 0 : usedUnits / process.capacityUnits,
     };
   });
 
-  const assignedRooms = assignments.filter(
-    (assignment) => assignment.processId !== null,
-  ).length;
+  const assignedRooms = assignments.filter((assignment) => assignment.processId !== null).length;
   return {
     policy,
     assignments,

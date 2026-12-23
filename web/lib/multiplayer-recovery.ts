@@ -51,22 +51,15 @@ function isAvailable(state: RegionalServiceState): boolean {
   return state === "available";
 }
 
-function signalingState(
-  input: MultiplayerFailureInput,
-): RegionalServiceState {
+function signalingState(input: MultiplayerFailureInput): RegionalServiceState {
   return input.signalingStateByRegion[input.signalingRegionId] ?? "available";
 }
 
-function turnState(
-  input: MultiplayerFailureInput,
-  regionId: GlobalRegionId,
-): RegionalServiceState {
+function turnState(input: MultiplayerFailureInput, regionId: GlobalRegionId): RegionalServiceState {
   return input.turnStateByRegion?.[regionId] ?? "available";
 }
 
-function requiredControlPlane(
-  input: MultiplayerFailureInput,
-): MultiplayerControlPlaneService[] {
+function requiredControlPlane(input: MultiplayerFailureInput): MultiplayerControlPlaneService[] {
   if (input.lifecycle === "establishing") {
     return ["directory", "signaling"];
   }

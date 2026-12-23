@@ -1,0 +1,207 @@
+import { type Page, expect, test } from "@playwright/test";
+
+import { pages } from "../../lib/pages";
+
+const reading = (page: Page, label: string) =>
+  page.locator("dl > div", { has: page.locator(`dt:text-is("${label}")`) }).locator("dd");
+
+/** Opens a page and waits until React handles its controls. */
+async function open(page: Page, path: string) {
+  await page.goto(`.${path}`);
+  await page.waitForFunction(() => {
+    const main = document.querySelector("main");
+    return main !== null && Object.keys(main).some((key) => key.startsWith("__react"));
+  });
+}
+
+let problems: string[];
+test.beforeEach(({ page }) => {
+  problems = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(message.text());
+  });
+  page.on("pageerror", (error) => problems.push(error.message));
+});
+test.afterEach(() => expect(problems).toEqual([]));
+
+for (const { path, title } of pages) {
+  test(`${path} opens and fits the screen`, async ({ page }) => {
+    await open(page, path);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    const text = await page.getByRole("main").innerText();
+    expect(text).not.toMatch(/[·—]|NaN|undefined|Infinity/);
+  });
+}
+
+test("a saturated service drops requests and a steady one does not", async ({ page }) => {
+  await open(page, "/");
+  await page.getByRole("button", { name: "Steady" }).click();
+  await expect(reading(page, "Dropped by overload")).toHaveText("0");
+  await page.getByRole("button", { name: "Saturated" }).click();
+  await expect(reading(page, "Dropped by overload")).not.toHaveText("0");
+});
+
+test("settings that depend on a switch appear with it", async ({ page }) => {
+  await open(page, "/");
+  await expect(page.getByRole("spinbutton", { name: "Burst rate" })).toHaveCount(0);
+  await page.getByRole("switch", { name: "Burst in the middle" }).click();
+  await expect(page.getByRole("spinbutton", { name: "Burst rate" })).toHaveValue("4");
+});
+
+test("a failed region sends its players elsewhere", async ({ page }) => {
+  await open(page, "/global/");
+  await expect(reading(page, "Moved by a failure")).toHaveText("0");
+  await page.getByRole("switch", { name: "Frankfurt" }).click();
+  await expect(reading(page, "Moved by a failure")).not.toHaveText("0");
+});
+
+test("an unreachable directory blocks joining", async ({ page }) => {
+  await open(page, "/global/rooms/");
+  await expect(page.getByRole("status")).toContainText("Both players find the same room.");
+  await page.getByLabel("Room directory").selectOption("unavailable");
+  await expect(page.getByRole("status")).toContainText("Joining stops");
+});
+
+test("the signaling region changes the setup but not the game", async ({ page }) => {
+  await open(page, "/global/latency/");
+  const rows = page
+    .getByRole("table", { name: "Move only the signaling region" })
+    .locator("tbody tr");
+  await expect(rows).toHaveCount(3);
+  const column = (index: number) => rows.locator(`td:nth-child(${index})`).allInnerTexts();
+  expect(new Set(await column(2)).size).toBeGreaterThan(1);
+  expect(new Set(await column(3)).size).toBe(1);
+});
+
+test("a running direct game survives the loss of signaling", async ({ page }) => {
+  await open(page, "/global/failure/");
+  await page.getByRole("combobox", { name: "Signaling", exact: true }).selectOption("failed");
+  await expect(page.getByRole("status")).toContainText("The game runs.");
+  await page.getByLabel("Players are").selectOption("establishing");
+  await expect(page.getByRole("status")).toContainText("The game does not run.");
+});
+
+test("a failed region forces rooms to move", async ({ page }) => {
+  await open(page, "/global/placement/");
+  await expect(reading(page, "Had to move")).not.toHaveText("0");
+  await page.getByLabel("Region that fails").selectOption("eu-central");
+  await expect(page.getByRole("heading", { name: "Frankfurt is down" })).toBeVisible();
+});
+
+test("rendezvous hashing moves only the rooms of the failed host", async ({ page }) => {
+  await open(page, "/global/servers/");
+  await expect(reading(page, "Had to move")).not.toHaveText("0");
+  await expect(reading(page, "Moved without need")).toHaveText("0");
+  await page.getByLabel("Place rooms by").selectOption("least-loaded");
+  await expect(reading(page, "Moved without need")).not.toHaveText("0");
+});
+
+test("asking the leader removes stale reads", async ({ page }) => {
+  await open(page, "/replication/");
+  await page.getByRole("button", { name: "Any follower" }).click();
+  await expect(reading(page, "Stale share")).not.toHaveText("0.0%");
+  await page.getByLabel("A read asks").selectOption("leader");
+  await expect(reading(page, "Stale share")).toHaveText("0.0%");
+});
+
+test("two regions accept conflicting edits and agree afterwards", async ({ page }) => {
+  await open(page, "/replication/two-writers/");
+  const status = page.getByRole("status");
+  await expect(status).toContainText("Both regions show the same list.");
+  await page.getByRole("button", { name: "Same item moved" }).click();
+  await expect(status).toContainText("2 edits are waiting");
+  const lists = ["Frankfurt", "Virginia"].map((name) =>
+    page.getByRole("region", { name }).getByRole("listitem"),
+  );
+  expect(await lists[0].allInnerTexts()).not.toEqual(await lists[1].allInnerTexts());
+  await page.getByRole("switch", { name: "Link between the regions" }).click();
+  await expect(status).toContainText("Both regions show the same list.");
+  expect(await lists[0].allInnerTexts()).toEqual(await lists[1].allInnerTexts());
+  await expect(lists[0]).toHaveCount(4);
+});
+
+test("with one leader, the cut-off region cannot edit", async ({ page }) => {
+  await open(page, "/replication/two-writers/");
+  await expect(page.getByLabel("Who accepts edits")).toBeEnabled();
+  await page.getByLabel("Who accepts edits").selectOption("leader");
+  await page.getByRole("switch", { name: "Link between the regions" }).click();
+  await page.getByRole("button", { name: "Move Castle up in Virginia" }).click();
+  await expect(page.getByRole("status")).toContainText("The edit was rejected.");
+  await expect(
+    page.getByRole("region", { name: "Virginia" }).getByRole("listitem").last(),
+  ).toContainText("Castle");
+});
+
+test("retries add load", async ({ page }) => {
+  await open(page, "/recovery/");
+  const load = async () => Number(await reading(page, "Attempts per request").innerText());
+  await page.getByRole("button", { name: "Fast failover" }).click();
+  const calm = await load();
+  await page.getByRole("button", { name: "Retry storm" }).click();
+  expect(await load()).toBeGreaterThan(calm);
+});
+
+test("separate zones help only against zone failures", async ({ page }) => {
+  await open(page, "/recovery/zones/");
+  const gain = reading(page, "Gain from separate zones");
+  const before = await gain.innerText();
+  await page.getByRole("spinbutton", { name: "One zone" }).fill("99.99");
+  await page.keyboard.press("Enter");
+  await expect(gain).not.toHaveText(before);
+});
+
+test("a minority elects no leader", async ({ page }) => {
+  await open(page, "/recovery/election/");
+  await expect(page.getByRole("status")).toContainText("wins term 8");
+  await page.getByRole("switch", { name: "node-2 and node-3 are down too" }).click();
+  await expect(page.getByRole("status")).toContainText("No majority");
+});
+
+test("a cache that only expires returns stale data", async ({ page }) => {
+  await open(page, "/systems/");
+  await expect(reading(page, "Stale reads")).toHaveText("0");
+  await page.getByLabel("An old value leaves the cache when").selectOption("ttl-only");
+  await expect(reading(page, "Stale reads")).not.toHaveText("0");
+});
+
+test("hash modulo moves more keys than consistent hashing", async ({ page }) => {
+  await open(page, "/systems/sharding/");
+  const moved = async () => Number.parseInt(await reading(page, "Keys moved").innerText(), 10);
+  const consistent = await moved();
+  await page.getByLabel("Placement").selectOption("modulo");
+  expect(await moved()).toBeGreaterThan(consistent);
+});
+
+test("without a limit the burst exceeds the safe level", async ({ page }) => {
+  await open(page, "/systems/admission/");
+  await expect(reading(page, "Admitted above the safe level")).toHaveText("0");
+  await page.getByRole("combobox", { name: "Limit", exact: true }).selectOption("none");
+  await expect(reading(page, "Admitted above the safe level")).not.toHaveText("0");
+});
+
+test("a new connection for every call opens more of them", async ({ page }) => {
+  await open(page, "/systems/pools/");
+  const opened = reading(page, "Connections opened");
+  await expect(opened).toHaveText("3");
+  await page.getByRole("switch", { name: "Keep connections open" }).click();
+  await expect(opened).toHaveText("60");
+});
+
+test("local answers stay available and conflict", async ({ page }) => {
+  await open(page, "/systems/partitions/");
+  await expect(reading(page, "Availability")).not.toHaveText("100.0%");
+  await page.getByLabel("A region should").selectOption("local-availability");
+  await expect(reading(page, "Availability")).toHaveText("100.0%");
+  await expect(reading(page, "Conflicting writes")).not.toHaveText("0");
+});
+
+test("the page links to the other labs", async ({ page }) => {
+  await open(page, "/");
+  await expect(
+    page.getByRole("contentinfo").getByRole("link", { name: /CRDT Lab/ }),
+  ).toHaveAttribute("href", /crdt-lab/);
+});

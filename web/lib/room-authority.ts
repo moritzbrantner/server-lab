@@ -85,10 +85,7 @@ export interface RoomAuthoritySimulationInput {
 const DIRECTORY_LOOKUP_MS = 8;
 const SAME_REGION_HOP_MS = 2;
 
-const INTER_REGION_RTT_MS: Record<
-  GlobalRegionId,
-  Record<GlobalRegionId, number>
-> = {
+const INTER_REGION_RTT_MS: Record<GlobalRegionId, Record<GlobalRegionId, number>> = {
   "eu-central": {
     "eu-central": SAME_REGION_HOP_MS,
     "us-east": 74,
@@ -126,9 +123,7 @@ function scoreRegion(
   participantSites: readonly ClientSiteId[],
   policy: RoomPlacementPolicy,
 ): number {
-  const rtts = participantSites.map(
-    (siteId) => clientSite(siteId).baseRttMs[regionId],
-  );
+  const rtts = participantSites.map((siteId) => clientSite(siteId).baseRttMs[regionId]);
 
   switch (policy) {
     case "min-average-rtt":
@@ -315,11 +310,7 @@ export function simulateRoomAuthority(
       directory,
       resolvedOwnerRegionId,
       convergedOnOwner: resolvedOwnerRegionId === placement.regionId,
-      pathCosts: compareJoinPaths(
-        client.siteId,
-        client.ingressRegionId,
-        placement.regionId,
-      ),
+      pathCosts: compareJoinPaths(client.siteId, client.ingressRegionId, placement.regionId),
     };
   });
 
@@ -328,7 +319,6 @@ export function simulateRoomAuthority(
     placement,
     directoryEntry,
     clients,
-    converged:
-      clients.length > 0 && clients.every((client) => client.convergedOnOwner),
+    converged: clients.length > 0 && clients.every((client) => client.convergedOnOwner),
   };
 }

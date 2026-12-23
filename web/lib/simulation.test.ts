@@ -22,11 +22,7 @@ function config(overrides: Partial<SimulationConfig> = {}): SimulationConfig {
     backpressureLimit: 0,
     seed: 7,
     latencyJitterMs: 5,
-    nodes: [
-      node({ id: "server-1" }),
-      node({ id: "server-2" }),
-      node({ id: "server-3" }),
-    ],
+    nodes: [node({ id: "server-1" }), node({ id: "server-2" }), node({ id: "server-3" })],
     ...overrides,
   };
 }

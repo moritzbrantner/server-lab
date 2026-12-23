@@ -110,6 +110,14 @@ The replication model reports:
 - pending replication updates;
 - quorum size.
 
+## Two writers
+
+`two-region-list/` is a second, separate exhibit. It holds one ordered list in two regions and a link that can be cut.
+
+- With one leader, an edit from the other region needs the link. Without it, the edit is rejected.
+- With writes in every region, each region applies its own edit at once and queues the operation until the link returns.
+- Operations, ordering and conflict resolution come from the movable list in `crdt-lab`. This repository owns only the link and the leader rule.
+
 ## Non-goals
 
 Slice 3 does not model:

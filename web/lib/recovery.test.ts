@@ -7,7 +7,9 @@ import {
   type RecoverySimulationConfig,
 } from "./recovery";
 
-function recoveryConfig(overrides: Partial<RecoverySimulationConfig> = {}): RecoverySimulationConfig {
+function recoveryConfig(
+  overrides: Partial<RecoverySimulationConfig> = {},
+): RecoverySimulationConfig {
   return {
     requestCount: 30,
     requestsPerSecond: 10,
@@ -76,7 +78,11 @@ describe("simulateRecovery", () => {
     expect(result.recoveryWindowMs).toBe(300);
     expect(result.failoverCount).toBeGreaterThanOrEqual(1);
     expect(result.events.some((event) => event.type === "failover-started")).toBe(true);
-    expect(result.events.some((event) => event.type === "failover-completed" && event.nodeId === "server-2")).toBe(true);
+    expect(
+      result.events.some(
+        (event) => event.type === "failover-completed" && event.nodeId === "server-2",
+      ),
+    ).toBe(true);
   });
 
   test("passive health detection depends on observed failed requests", () => {
@@ -139,7 +145,11 @@ describe("simulateRecovery", () => {
     );
 
     expect(result.requests[0].attempts.map((attempt) => attempt.startMs)).toEqual([0, 150, 350]);
-    expect(result.requests[0].attempts.map((attempt) => attempt.retryDelayMs)).toEqual([50, 100, null]);
+    expect(result.requests[0].attempts.map((attempt) => attempt.retryDelayMs)).toEqual([
+      50,
+      100,
+      null,
+    ]);
     expect(result.retryAmplification).toBe(3);
   });
 

@@ -39,7 +39,8 @@ describe("flow model", () => {
     const result = simulateFlow({ ...base, parentRequests: 4, slowEvery: 3, poolSize: 3 });
     const firstParent = result.parents[0];
     const firstChildren = result.children.filter((child) => child.parentId === 0);
-    const expected = Math.max(...firstChildren.map((child) => child.completionMs)) - firstParent.arrivalMs;
+    const expected =
+      Math.max(...firstChildren.map((child) => child.completionMs)) - firstParent.arrivalMs;
 
     expect(firstParent.latencyMs).toBe(expected);
     expect(result.slowChildren).toBeGreaterThan(0);

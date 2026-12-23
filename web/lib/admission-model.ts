@@ -96,7 +96,8 @@ export function simulateAdmission(config: AdmissionSimulationConfig): AdmissionS
 
   const admitted = requests.filter((request) => request.admitted).length;
   const rejected = requests.length - admitted;
-  const spanMs = arrivals.length <= 1 ? 1000 : Math.max(1, arrivals[arrivals.length - 1] - arrivals[0]);
+  const spanMs =
+    arrivals.length <= 1 ? 1000 : Math.max(1, arrivals[arrivals.length - 1] - arrivals[0]);
 
   return {
     requests,

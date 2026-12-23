@@ -39,29 +39,21 @@ describe("regional room authority", () => {
   });
 
   test("supports fixed, average-latency, and worst-player placement policies", () => {
-    expect(
-      placeRoom("fixed-region", "virginia", ["singapore"], "ap-southeast")
-        .regionId,
-    ).toBe("ap-southeast");
+    expect(placeRoom("fixed-region", "virginia", ["singapore"], "ap-southeast").regionId).toBe(
+      "ap-southeast",
+    );
 
     expect(
-      placeRoom("min-average-rtt", "frankfurt", ["virginia", "singapore"], "us-east")
-        .regionId,
+      placeRoom("min-average-rtt", "frankfurt", ["virginia", "singapore"], "us-east").regionId,
     ).toBe("eu-central");
 
-    expect(
-      placeRoom("min-worst-rtt", "virginia", ["singapore"], "us-east")
-        .regionId,
-    ).toBe("eu-central");
+    expect(placeRoom("min-worst-rtt", "virginia", ["singapore"], "us-east").regionId).toBe(
+      "eu-central",
+    );
   });
 
   test("uses stable region ordering to break equal placement scores", () => {
-    const placement = placeRoom(
-      "min-average-rtt",
-      "frankfurt",
-      ["frankfurt"],
-      "us-east",
-    );
+    const placement = placeRoom("min-average-rtt", "frankfurt", ["frankfurt"], "us-east");
 
     expect(placement.regionId).toBe("eu-central");
     expect(placement.participantSites).toEqual(["frankfurt"]);

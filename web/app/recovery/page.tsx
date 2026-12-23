@@ -1,5 +1,8 @@
-import { RecoveryLab } from "@/components/recovery-lab";
+import { RecoveryExperiment } from "@/components/recovery";
+import { pageMetadata } from "@/lib/pages";
 
-export default function RecoveryPage() {
-  return <RecoveryLab />;
+export const metadata = pageMetadata("/recovery/");
+
+export default function Page() {
+  return <RecoveryExperiment />;
 }
