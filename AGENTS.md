@@ -21,10 +21,15 @@ Run the checks that match the changed surface before opening a pull request.
 
 ### Web
 
-From `web/`:
+`scripts/build-wasm.sh` first, because the site imports the generated `web/wasm/`. Then from `web/`:
 
-- `bun run typecheck`
-- `bun test`
-- `bun run build`
+- `bun install --frozen-lockfile`
+- `bun run check`
+- `bun run test:browser` for changes that a visitor can see
+- `bun test ../authoritative/web-tests`
+
+## Website
+
+`web/` uses the stack shared by all labs: Next.js static export, React, TypeScript, Tailwind 4 and `@moritzbrantner/ui`, with Bun for installs, scripts and unit tests and Playwright for browser tests. `web/lib/pages.ts` lists every page. The models in `web/lib/` do not import React. The two-writer page runs `two-region-list/`, a Rust crate that takes its replication rules from `crdt-lab`; change those rules there.
 
 Preserve the explicit distinction between deterministic model evidence and measured native evidence in tests, documentation, and user-facing claims.

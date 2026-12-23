@@ -150,7 +150,7 @@ Slice 8 owns only the region decision. It consumes health, capacity/load evidenc
 - [x] Distinguish host failure from graceful draining.
 - [x] Classify forced moves separately from cascade churn after a host failure.
 - [x] Verify rendezvous stability on still-healthy processes when remaining capacity is sufficient.
-- [x] Publish the process-distribution comparison in `/global` and document the generic scheduler boundary.
+- [x] Publish the process-distribution comparison in `/global/servers` and document the generic scheduler boundary.
 
 Slice 9 establishes a generic infrastructure-shaped scheduling boundary without claiming that the lab owns real host discovery, cloud provisioning, containers, deployment rollout, persistence, or live game-state migration. It also does not make application scheduling a `server-setup` responsibility: host setup may expose facts, while a higher-level fleet scheduler owns workload placement.
 
@@ -223,5 +223,5 @@ These are research/experiment directions rather than incomplete roadmap commitme
 - Reproduce selected cache, shard, and admission-control scenarios with real native processes when there is a concrete measurement question.
 - Compare persistent HTTP/TCP connection reuse with the deterministic pool model using measured native evidence.
 - Run multiplayer recovery across actual hosts/regions only when there is a concrete infrastructure decision to validate.
-- Add richer causal/conflict-resolution exhibits only when there is a concrete trace that needs vector clocks, CRDTs, or similar machinery.
+- Extend the two-writer exhibit with other data types or vector clocks only when there is a concrete trace that needs them. Its replication rules belong to `crdt-lab`.
 - Extract reusable production kernels only into repositories that own the responsibility: `game-server` or a fleet scheduler for workload placement, and `server-setup` only for host-management/test prerequisites.

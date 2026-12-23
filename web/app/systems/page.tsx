@@ -1,5 +1,8 @@
-import { DeeperSystemsLab } from "@/components/deeper-systems-lab";
+import { CacheExperiment } from "@/components/systems";
+import { pageMetadata } from "@/lib/pages";
 
-export default function SystemsPage() {
-  return <DeeperSystemsLab />;
+export const metadata = pageMetadata("/systems/");
+
+export default function Page() {
+  return <CacheExperiment />;
 }

@@ -108,7 +108,9 @@ describe("simulateReplication", () => {
     expect(result.successfulWrites).toBe(1);
     expect(result.failedWrites).toBe(0);
     expect(result.operations[0].completedAtMs).toBe(100);
-    expect(result.replicaMetrics.find((replica) => replica.nodeId === "replica-2")?.lagVersions).toBe(1);
+    expect(
+      result.replicaMetrics.find((replica) => replica.nodeId === "replica-2")?.lagVersions,
+    ).toBe(1);
   });
 
   test("sync-all write times out when one follower cannot acknowledge in time", () => {

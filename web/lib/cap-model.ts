@@ -59,7 +59,8 @@ export function simulateCap(config: CapSimulationConfig): CapSimulationResult {
   let partitionWrites = 0;
 
   for (let index = 0; index < config.operationCount; index += 1) {
-    const partitioned = index >= config.partitionStartOperation && index < config.partitionEndOperation;
+    const partitioned =
+      index >= config.partitionStartOperation && index < config.partitionEndOperation;
 
     if (index === config.partitionEndOperation && config.strategy === "local-availability") {
       const reconciledVersion = Math.max(regionAVersion, regionBVersion, newestVersion);
@@ -67,6 +68,12 @@ export function simulateCap(config: CapSimulationConfig): CapSimulationResult {
       regionBVersion = reconciledVersion;
       newestVersion = reconciledVersion;
       reconciliationWrites = partitionWrites;
+    }
+
+    // A quorum read after the partition reaches region A, so region B no longer answers with its
+    // old version.
+    if (index === config.partitionEndOperation && config.strategy === "quorum-consistency") {
+      regionBVersion = regionAVersion;
     }
 
     applyPending(pending, index, partitioned, (target, version) => {
@@ -232,7 +239,10 @@ function validateConfig(config: CapSimulationConfig): void {
   if (config.localLatencyMs < 0 || config.quorumLatencyMs < config.localLatencyMs) {
     throw new Error("latency values are invalid");
   }
-  if (!Number.isInteger(config.asyncReplicationLagOperations) || config.asyncReplicationLagOperations < 0) {
+  if (
+    !Number.isInteger(config.asyncReplicationLagOperations) ||
+    config.asyncReplicationLagOperations < 0
+  ) {
     throw new Error("asyncReplicationLagOperations must be a non-negative integer");
   }
   if (

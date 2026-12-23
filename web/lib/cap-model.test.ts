@@ -25,6 +25,12 @@ describe("CAP and PACELC model", () => {
     expect(result.divergentWrites).toBe(0);
   });
 
+  test("a quorum read is never stale, also right after the partition", () => {
+    const result = simulateCap({ ...base, strategy: "quorum-consistency" });
+
+    expect(result.staleReads).toBe(0);
+  });
+
   test("local availability keeps serving but creates reconciliation work", () => {
     const result = simulateCap({ ...base, strategy: "local-availability" });
 

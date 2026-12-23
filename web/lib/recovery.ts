@@ -138,14 +138,17 @@ export function simulateRecovery(config: RecoverySimulationConfig): RecoverySimu
 
   const random = mulberry32(config.seed);
   const intervalMs = 1000 / config.requestsPerSecond;
-  const requests: MutableRequest[] = Array.from({ length: config.requestCount }, (_, requestId) => ({
-    requestId,
-    scheduledArrivalMs: requestId * intervalMs,
-    attempts: [],
-    completed: false,
-    success: false,
-    completionMs: requestId * intervalMs,
-  }));
+  const requests: MutableRequest[] = Array.from(
+    { length: config.requestCount },
+    (_, requestId) => ({
+      requestId,
+      scheduledArrivalMs: requestId * intervalMs,
+      attempts: [],
+      completed: false,
+      success: false,
+      completionMs: requestId * intervalMs,
+    }),
+  );
   const queue: PendingAttempt[] = requests.map((request) => ({
     atMs: request.scheduledArrivalMs,
     requestId: request.requestId,
@@ -203,13 +206,21 @@ export function simulateRecovery(config: RecoverySimulationConfig): RecoverySimu
   }
 
   function processActiveDetection(atMs: number): void {
-    if (config.healthCheckMode !== "active" || activeNodeId === null || markedUnhealthy.has(activeNodeId)) {
+    if (
+      config.healthCheckMode !== "active" ||
+      activeNodeId === null ||
+      markedUnhealthy.has(activeNodeId)
+    ) {
       return;
     }
 
     const node = getNode(config.nodes, activeNodeId);
     for (const failure of node.failures ?? []) {
-      const detectionAt = activeDetectionAt(failure, config.healthCheckIntervalMs, config.healthFailureThreshold);
+      const detectionAt = activeDetectionAt(
+        failure,
+        config.healthCheckIntervalMs,
+        config.healthFailureThreshold,
+      );
       if (detectionAt !== null && detectionAt <= atMs) {
         markUnhealthy(node.id, detectionAt);
         return;
@@ -223,7 +234,9 @@ export function simulateRecovery(config: RecoverySimulationConfig): RecoverySimu
     }
 
     const target = config.nodes.find(
-      (node) => node.id !== failover?.fromNodeId && !isPhysicallyFailed(node, failover?.completeAtMs ?? atMs),
+      (node) =>
+        node.id !== failover?.fromNodeId &&
+        !isPhysicallyFailed(node, failover?.completeAtMs ?? atMs),
     );
 
     activeNodeId = target?.id ?? null;
@@ -235,7 +248,8 @@ export function simulateRecovery(config: RecoverySimulationConfig): RecoverySimu
       atMs: failover.completeAtMs,
       type: "failover-completed",
       nodeId: activeNodeId,
-      detail: target === undefined ? "no healthy standby was available" : `${target.id} became active`,
+      detail:
+        target === undefined ? "no healthy standby was available" : `${target.id} became active`,
     });
   }
 
@@ -284,7 +298,11 @@ export function simulateRecovery(config: RecoverySimulationConfig): RecoverySimu
   }
 
   function recordBackendFailure(nodeId: string, atMs: number): void {
-    if (config.healthCheckMode === "passive" && activeNodeId === nodeId && !markedUnhealthy.has(nodeId)) {
+    if (
+      config.healthCheckMode === "passive" &&
+      activeNodeId === nodeId &&
+      !markedUnhealthy.has(nodeId)
+    ) {
       const failures = (passiveFailures.get(nodeId) ?? 0) + 1;
       passiveFailures.set(nodeId, failures);
       if (failures >= config.healthFailureThreshold) {
@@ -302,7 +320,10 @@ export function simulateRecovery(config: RecoverySimulationConfig): RecoverySimu
     }
 
     breaker.consecutiveFailures += 1;
-    if (breaker.state === "half-open" || breaker.consecutiveFailures >= config.circuitBreaker.failureThreshold) {
+    if (
+      breaker.state === "half-open" ||
+      breaker.consecutiveFailures >= config.circuitBreaker.failureThreshold
+    ) {
       breaker.state = "open";
       breaker.reopenAtMs = atMs + config.circuitBreaker.openMs;
       breaker.consecutiveFailures = 0;
@@ -339,7 +360,11 @@ export function simulateRecovery(config: RecoverySimulationConfig): RecoverySimu
     }
   }
 
-  function scheduleRetry(request: MutableRequest, attemptIndex: number, endMs: number): number | null {
+  function scheduleRetry(
+    request: MutableRequest,
+    attemptIndex: number,
+    endMs: number,
+  ): number | null {
     if (attemptIndex >= config.retry.maxRetries) {
       request.completed = true;
       request.success = false;
@@ -378,7 +403,11 @@ export function simulateRecovery(config: RecoverySimulationConfig): RecoverySimu
     advanceInfrastructure(pending.atMs);
     const currentFailover = failover as FailoverRuntime | null;
 
-    if (currentFailover !== null && !currentFailover.completed && pending.atMs >= currentFailover.detectedAtMs) {
+    if (
+      currentFailover !== null &&
+      !currentFailover.completed &&
+      pending.atMs >= currentFailover.detectedAtMs
+    ) {
       const retryDelayMs = scheduleRetry(request, pending.attemptIndex, pending.atMs);
       request.attempts.push({
         requestId: request.requestId,
@@ -497,16 +526,21 @@ export function simulateRecovery(config: RecoverySimulationConfig): RecoverySimu
     0,
   );
   const shortCircuitedAttempts = results.reduce(
-    (sum, request) => sum + request.attempts.filter((attempt) => attempt.failureReason === "circuit-open").length,
+    (sum, request) =>
+      sum + request.attempts.filter((attempt) => attempt.failureReason === "circuit-open").length,
     0,
   );
   const retriedRequests = results.filter((request) => request.attempts.length > 1).length;
-  const successfulLatencies = results.filter((request) => request.success).map((request) => request.latencyMs);
+  const successfulLatencies = results
+    .filter((request) => request.success)
+    .map((request) => request.latencyMs);
   const firstFailureStartMs = earliestFailureStart(config.nodes);
 
   return {
     requests: results,
-    events: [...events].sort((left, right) => left.atMs - right.atMs || left.type.localeCompare(right.type)),
+    events: [...events].sort(
+      (left, right) => left.atMs - right.atMs || left.type.localeCompare(right.type),
+    ),
     successfulRequests,
     failedRequests,
     availability: results.length === 0 ? 1 : successfulRequests / results.length,
@@ -536,7 +570,13 @@ export type FailureDomainAvailability = {
 
 export function parallelAvailability(nodeAvailabilities: number[]): number {
   validateProbabilities(nodeAvailabilities);
-  return 1 - nodeAvailabilities.reduce((failureProduct, availability) => failureProduct * (1 - availability), 1);
+  return (
+    1 -
+    nodeAvailabilities.reduce(
+      (failureProduct, availability) => failureProduct * (1 - availability),
+      1,
+    )
+  );
 }
 
 export function failureDomainAvailability(domains: FailureDomainAvailability[]): number {
@@ -690,12 +730,15 @@ export function simulateElection(config: ElectionConfig): ElectionResult {
       type: "vote-granted",
       nodeId: voter.id,
       term: nextTerm,
-      detail: candidate === undefined ? "no candidate available" : `vote available for ${candidate.id}`,
+      detail:
+        candidate === undefined ? "no candidate available" : `vote available for ${candidate.id}`,
     });
   }
 
   const leaderElectedAtMs = detectionAtMs + config.electionDurationMs;
-  const healthyAtCompletion = config.nodes.filter((node) => !isElectionNodeFailed(node, leaderElectedAtMs));
+  const healthyAtCompletion = config.nodes.filter(
+    (node) => !isElectionNodeFailed(node, leaderElectedAtMs),
+  );
   const electionSucceeded =
     candidate !== undefined &&
     !isElectionNodeFailed(candidate, leaderElectedAtMs) &&
@@ -736,7 +779,9 @@ export function simulateElection(config: ElectionConfig): ElectionResult {
   }
 
   return {
-    events: events.sort((left, right) => left.atMs - right.atMs || left.type.localeCompare(right.type)),
+    events: events.sort(
+      (left, right) => left.atMs - right.atMs || left.type.localeCompare(right.type),
+    ),
     quorumSize,
     electionSucceeded,
     finalLeaderId,
@@ -771,7 +816,11 @@ function retryDelay(config: RetryConfig, attemptIndex: number, random: RandomSou
 }
 
 function compareAttempts(left: PendingAttempt, right: PendingAttempt): number {
-  return left.atMs - right.atMs || left.requestId - right.requestId || left.attemptIndex - right.attemptIndex;
+  return (
+    left.atMs - right.atMs ||
+    left.requestId - right.requestId ||
+    left.attemptIndex - right.attemptIndex
+  );
 }
 
 function isPhysicallyFailed(node: RecoveryNodeConfig, atMs: number): boolean {
@@ -853,7 +902,10 @@ function validateRecoveryConfig(config: RecoverySimulationConfig): void {
   if (!Number.isFinite(config.retry.jitterMs) || config.retry.jitterMs < 0) {
     throw new Error("retry jitter must be non-negative");
   }
-  if (!Number.isInteger(config.circuitBreaker.failureThreshold) || config.circuitBreaker.failureThreshold <= 0) {
+  if (
+    !Number.isInteger(config.circuitBreaker.failureThreshold) ||
+    config.circuitBreaker.failureThreshold <= 0
+  ) {
     throw new Error("circuit breaker threshold must be a positive integer");
   }
   if (!Number.isFinite(config.circuitBreaker.openMs) || config.circuitBreaker.openMs < 0) {
@@ -885,7 +937,11 @@ function validateElectionConfig(config: ElectionConfig): void {
   if (!Number.isInteger(config.initialTerm) || config.initialTerm <= 0) {
     throw new Error("initial term must be a positive integer");
   }
-  if (config.heartbeatIntervalMs <= 0 || config.electionTimeoutMs <= 0 || config.electionDurationMs < 0) {
+  if (
+    config.heartbeatIntervalMs <= 0 ||
+    config.electionTimeoutMs <= 0 ||
+    config.electionDurationMs < 0
+  ) {
     throw new Error("election timing values are invalid");
   }
   const ids = new Set<string>();
@@ -901,7 +957,12 @@ function validateElectionConfig(config: ElectionConfig): void {
 }
 
 function validateFailureWindow(failure: FailureWindow): void {
-  if (!Number.isFinite(failure.startMs) || !Number.isFinite(failure.endMs) || failure.startMs < 0 || failure.endMs <= failure.startMs) {
+  if (
+    !Number.isFinite(failure.startMs) ||
+    !Number.isFinite(failure.endMs) ||
+    failure.startMs < 0 ||
+    failure.endMs <= failure.startMs
+  ) {
     throw new Error("failure windows must have a non-negative start and a later end");
   }
 }

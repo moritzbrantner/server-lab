@@ -62,10 +62,7 @@ describe("regional multiplayer failure semantics", () => {
     expect(result.gameplayAvailable).toBe(true);
     expect(result.requiresControlPlane).toBe(false);
     expect(result.requiredControlPlane).toEqual([]);
-    expect(result.blockers.map((blocker) => blocker.service)).toEqual([
-      "directory",
-      "signaling",
-    ]);
+    expect(result.blockers.map((blocker) => blocker.service)).toEqual(["directory", "signaling"]);
   });
 
   test("ICE restart makes signaling necessary again without requiring directory lookup", () => {

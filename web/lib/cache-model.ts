@@ -94,8 +94,7 @@ export function simulateCache(config: CacheSimulationConfig): CacheSimulationRes
     reads += 1;
     const originVersion = originVersions.get(key) ?? 0;
     const entry = cache.get(key);
-    const expired =
-      entry !== undefined && index - entry.insertedAt >= config.ttlOperations;
+    const expired = entry !== undefined && index - entry.insertedAt >= config.ttlOperations;
 
     if (entry !== undefined && !expired) {
       entry.lastUsedAt = index;

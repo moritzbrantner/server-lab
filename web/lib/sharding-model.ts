@@ -51,7 +51,8 @@ export function simulateSharding(config: ShardingSimulationConfig): ShardingSimu
   const weightedLoads = after.map((node) => node.weightedRequests);
   const maxWeightedLoad = Math.max(...weightedLoads);
   const minWeightedLoad = Math.min(...weightedLoads);
-  const meanWeightedLoad = weightedLoads.reduce((sum, value) => sum + value, 0) / weightedLoads.length;
+  const meanWeightedLoad =
+    weightedLoads.reduce((sum, value) => sum + value, 0) / weightedLoads.length;
 
   return {
     before,

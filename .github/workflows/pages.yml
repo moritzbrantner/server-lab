@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - "web/**"
+      - "two-region-list/**"
+      - "scripts/build-wasm.sh"
+      - "Cargo.lock"
       - ".github/workflows/pages.yml"
   workflow_call:
 
@@ -28,10 +31,15 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - name: Build WebAssembly
+        working-directory: .
+        run: ./scripts/build-wasm.sh
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun test
-      - run: bun run build
+      - run: bun run check
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
         if: github.event_name == 'push'
         with:

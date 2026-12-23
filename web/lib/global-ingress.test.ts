@@ -25,7 +25,9 @@ describe("global ingress model", () => {
   test("geographic routing keeps healthy clients in their home region", () => {
     const result = simulateGlobalIngress(base);
     expect(result.failedRequests).toBe(0);
-    expect(result.requests.every((request) => request.selectedRegion === request.homeRegion)).toBe(true);
+    expect(result.requests.every((request) => request.selectedRegion === request.homeRegion)).toBe(
+      true,
+    );
   });
 
   test("an unhealthy home region fails over to the nearest healthy region", () => {

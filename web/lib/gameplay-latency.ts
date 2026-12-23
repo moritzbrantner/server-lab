@@ -68,7 +68,8 @@ function site(siteId: ClientSiteId) {
 
 function uniquePlayers(playerSiteIds: readonly ClientSiteId[]): ClientSiteId[] {
   const players = [...new Set(playerSiteIds)];
-  if (players.length < 2) throw new Error("gameplay latency requires at least two distinct players");
+  if (players.length < 2)
+    throw new Error("gameplay latency requires at least two distinct players");
   return players;
 }
 
@@ -90,7 +91,8 @@ function topologyPairs(
   hostSiteId: ClientSiteId,
 ): Array<[ClientSiteId, ClientSiteId]> {
   if (topology === "host-spoke") {
-    if (!players.includes(hostSiteId)) throw new Error("host must be one of the participating players");
+    if (!players.includes(hostSiteId))
+      throw new Error("host must be one of the participating players");
     return players.filter((player) => player !== hostSiteId).map((player) => [hostSiteId, player]);
   }
 
@@ -134,33 +136,39 @@ export function simulateGameplayLatency(input: GameplayLatencyInput): GameplayLa
 
   const edgeRtts = gameplayEdges.map((edge) => edge.rttMs);
   const worstDirectPeerRtt = Math.max(...pairs.map(([left, right]) => directEdgeRtt(left, right)));
-  const worstTurnAccessRtt = Math.max(...players.map((siteId) => site(siteId).baseRttMs[input.turnRegionId]));
+  const worstTurnAccessRtt = Math.max(
+    ...players.map((siteId) => site(siteId).baseRttMs[input.turnRegionId]),
+  );
 
   const phases: SetupPhase[] = [
     {
       id: "room",
       label: "Room create / join",
       latencyMs: worstSignalingRtt + ROOM_SERVICE_MS,
-      explanation: "The slowest participant reaches the selected signaling region and the room service performs a bounded modeled operation.",
+      explanation:
+        "The slowest participant reaches the selected signaling region and the room service performs a bounded modeled operation.",
     },
     {
       id: "websocket",
       label: "WebSocket signaling",
       latencyMs: worstSignalingRtt * 2 + WEBSOCKET_SERVICE_MS,
-      explanation: "Two modeled control-plane exchanges traverse the signaling region before peers have enough offer/answer and candidate state.",
+      explanation:
+        "Two modeled control-plane exchanges traverse the signaling region before peers have enough offer/answer and candidate state.",
     },
     input.connectivityMode === "direct"
       ? {
           id: "ice",
           label: "ICE negotiation",
           latencyMs: DIRECT_ICE_BASE_MS + worstDirectPeerRtt,
-          explanation: "Direct ICE pays a fixed modeled negotiation cost plus the slowest required peer path; the signaling region is no longer on that peer path.",
+          explanation:
+            "Direct ICE pays a fixed modeled negotiation cost plus the slowest required peer path; the signaling region is no longer on that peer path.",
         }
       : {
           id: "ice",
           label: "Direct ICE attempt + TURN fallback",
           latencyMs: DIRECT_ATTEMPT_TIMEOUT_MS + TURN_ALLOCATION_MS + worstTurnAccessRtt,
-          explanation: "Direct-first ICE exhausts a bounded modeled attempt before allocating the selected regional TURN relay.",
+          explanation:
+            "Direct-first ICE exhausts a bounded modeled attempt before allocating the selected regional TURN relay.",
         },
   ];
 

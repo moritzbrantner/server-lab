@@ -139,7 +139,9 @@ export function simulateReplication(config: ReplicationConfig): ReplicationResul
           const follower = followers.find((replica) => replica.id === delivery.nodeId);
           if (follower) {
             follower.pending.push({ version: leaderVersion, applyAtMs: delivery.applyAtMs });
-            follower.pending.sort((left, right) => left.applyAtMs - right.applyAtMs || left.version - right.version);
+            follower.pending.sort(
+              (left, right) => left.applyAtMs - right.applyAtMs || left.version - right.version,
+            );
           }
         }
         applyPendingReplications(followers, clientAvailableAtMs);
@@ -175,12 +177,17 @@ export function simulateReplication(config: ReplicationConfig): ReplicationResul
   applyPendingReplications(followers, modeledDurationMs);
   recordLag(followers, leaderVersion);
 
-  const successfulWrites = results.filter((operation) => operation.kind === "write" && operation.success);
-  const failedWrites = results.filter((operation) => operation.kind === "write" && !operation.success);
+  const successfulWrites = results.filter(
+    (operation) => operation.kind === "write" && operation.success,
+  );
+  const failedWrites = results.filter(
+    (operation) => operation.kind === "write" && !operation.success,
+  );
   const reads = results.filter((operation) => operation.kind === "read" && operation.success);
   const staleReads = reads.filter((operation) => operation.stale);
   const readYourWritesViolations = reads.filter(
-    (operation) => operation.version !== null && operation.version < operation.sessionRequiredVersion,
+    (operation) =>
+      operation.version !== null && operation.version < operation.sessionRequiredVersion,
   ).length;
   const leaderFallbackReads = reads.filter((operation) => operation.fallbackToLeader).length;
 
@@ -243,8 +250,13 @@ function simulateWrite({
   let acknowledgedAtMs = startedAtMs;
   if (config.replicationMode === "quorum") {
     const followerAcknowledgementsNeeded = Math.max(0, quorumSize - 1);
-    const ordered = deliveries.map((delivery) => delivery.applyAtMs).sort((left, right) => left - right);
-    acknowledgedAtMs = followerAcknowledgementsNeeded === 0 ? startedAtMs : ordered[followerAcknowledgementsNeeded - 1];
+    const ordered = deliveries
+      .map((delivery) => delivery.applyAtMs)
+      .sort((left, right) => left - right);
+    acknowledgedAtMs =
+      followerAcknowledgementsNeeded === 0
+        ? startedAtMs
+        : ordered[followerAcknowledgementsNeeded - 1];
   } else if (config.replicationMode === "synchronous") {
     acknowledgedAtMs = Math.max(startedAtMs, ...deliveries.map((delivery) => delivery.applyAtMs));
   }
@@ -491,11 +503,16 @@ function replicationApplyTime(
   writeAtMs: number,
   random: RandomSource,
 ): number {
-  const jitter = config.replicationJitterMs === 0 ? 0 : (random() * 2 - 1) * config.replicationJitterMs;
+  const jitter =
+    config.replicationJitterMs === 0 ? 0 : (random() * 2 - 1) * config.replicationJitterMs;
   const delayMs = Math.max(0, config.replicationDelayMs + jitter);
   const partition = config.partition;
 
-  if (partition?.replicaId === replicaId && writeAtMs >= partition.startMs && writeAtMs < partition.endMs) {
+  if (
+    partition?.replicaId === replicaId &&
+    writeAtMs >= partition.startMs &&
+    writeAtMs < partition.endMs
+  ) {
     return partition.endMs + delayMs;
   }
 
@@ -506,7 +523,10 @@ function applyPendingReplications(replicas: RuntimeReplica[], atMs: number): voi
   for (const replica of replicas) {
     const ready = replica.pending.filter((delivery) => delivery.applyAtMs <= atMs);
     if (ready.length > 0) {
-      replica.appliedVersion = Math.max(replica.appliedVersion, ...ready.map((delivery) => delivery.version));
+      replica.appliedVersion = Math.max(
+        replica.appliedVersion,
+        ...ready.map((delivery) => delivery.version),
+      );
       replica.pending = replica.pending.filter((delivery) => delivery.applyAtMs > atMs);
     }
   }
@@ -514,7 +534,10 @@ function applyPendingReplications(replicas: RuntimeReplica[], atMs: number): voi
 
 function recordLag(replicas: RuntimeReplica[], leaderVersion: number): void {
   for (const replica of replicas) {
-    replica.maxLagVersions = Math.max(replica.maxLagVersions, leaderVersion - replica.appliedVersion);
+    replica.maxLagVersions = Math.max(
+      replica.maxLagVersions,
+      leaderVersion - replica.appliedVersion,
+    );
   }
 }
 
@@ -532,8 +555,15 @@ function partitionedReplicaIds(config: ReplicationConfig, atMs: number): string[
     : [];
 }
 
-function selectCircular<T>(items: T[], cursor: number, count: number): { items: T[]; nextCursor: number } {
-  const selected = Array.from({ length: Math.min(count, items.length) }, (_, offset) => items[(cursor + offset) % items.length]);
+function selectCircular<T>(
+  items: T[],
+  cursor: number,
+  count: number,
+): { items: T[]; nextCursor: number } {
+  const selected = Array.from(
+    { length: Math.min(count, items.length) },
+    (_, offset) => items[(cursor + offset) % items.length],
+  );
   return {
     items: selected,
     nextCursor: items.length === 0 ? 0 : (cursor + 1) % items.length,
@@ -590,7 +620,9 @@ function validateConfig(config: ReplicationConfig): void {
     if (config.partition.startMs < 0 || config.partition.endMs <= config.partition.startMs) {
       throw new Error("partition window must have a non-negative start and later end");
     }
-    const validReplicaIds = new Set(Array.from({ length: config.replicaCount - 1 }, (_, index) => `replica-${index + 1}`));
+    const validReplicaIds = new Set(
+      Array.from({ length: config.replicaCount - 1 }, (_, index) => `replica-${index + 1}`),
+    );
     if (!validReplicaIds.has(config.partition.replicaId)) {
       throw new Error("partition replicaId must reference an existing follower");
     }

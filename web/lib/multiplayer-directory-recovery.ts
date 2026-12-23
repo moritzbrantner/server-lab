@@ -1,9 +1,5 @@
 import { GLOBAL_REGIONS, type GlobalRegionId } from "./global-ingress";
-import {
-  simulateElection,
-  type ElectionEvent,
-  type FailureWindow,
-} from "./recovery";
+import { simulateElection, type ElectionEvent, type FailureWindow } from "./recovery";
 
 export type DirectoryAuthorityRecoveryInput = {
   initialLeaderRegionId: GlobalRegionId;
@@ -43,8 +39,7 @@ export function simulateDirectoryAuthorityRecovery(
   const election = simulateElection({
     nodes: GLOBAL_REGIONS.map((region) => ({
       id: region.id,
-      failures:
-        region.id === input.initialLeaderRegionId ? [input.failure] : undefined,
+      failures: region.id === input.initialLeaderRegionId ? [input.failure] : undefined,
     })),
     initialLeaderId: input.initialLeaderRegionId,
     initialTerm: input.initialTerm,

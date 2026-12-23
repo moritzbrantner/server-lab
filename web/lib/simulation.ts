@@ -134,7 +134,9 @@ export function simulate(config: SimulationConfig): SimulationResult {
       limit: config.backpressureLimit,
     });
     previousArrivalMs = arrivalMs;
-    systemCompletionTimes = systemCompletionTimes.filter((completionMs) => completionMs > arrivalMs);
+    systemCompletionTimes = systemCompletionTimes.filter(
+      (completionMs) => completionMs > arrivalMs,
+    );
     pruneNodes(nodes, arrivalMs);
 
     const backpressureDelayMs = arrivalMs - scheduledArrivalMs;
@@ -168,7 +170,11 @@ export function simulate(config: SimulationConfig): SimulationResult {
     roundRobinCursor = selection.roundRobinCursor;
     node.routedRequests += 1;
 
-    const outboundMs = jitteredLatency(node.config.networkLatencyMs, config.latencyJitterMs, random);
+    const outboundMs = jitteredLatency(
+      node.config.networkLatencyMs,
+      config.latencyJitterMs,
+      random,
+    );
     const inboundMs = jitteredLatency(node.config.networkLatencyMs, config.latencyJitterMs, random);
     const serverArrivalMs = arrivalMs + outboundMs;
     pruneNode(node, serverArrivalMs);
@@ -176,7 +182,9 @@ export function simulate(config: SimulationConfig): SimulationResult {
     const workerIndex = earliestWorkerIndex(node.workerAvailableMs);
     const serviceStartMs = Math.max(serverArrivalMs, node.workerAvailableMs[workerIndex]);
     const queueDelayMs = serviceStartMs - serverArrivalMs;
-    const queueDepth = node.scheduled.filter((work) => work.serviceStartMs > serverArrivalMs).length;
+    const queueDepth = node.scheduled.filter(
+      (work) => work.serviceStartMs > serverArrivalMs,
+    ).length;
     const failureReason = admissionFailureReason({
       overloadPolicy: config.overloadPolicy,
       queueDelayMs,
@@ -232,7 +240,9 @@ export function simulate(config: SimulationConfig): SimulationResult {
   }
 
   const successful = requests.filter(
-    (request): request is RequestResult & {
+    (
+      request,
+    ): request is RequestResult & {
       latencyMs: number;
       queueDelayMs: number;
       completionMs: number;
@@ -258,9 +268,12 @@ export function simulate(config: SimulationConfig): SimulationResult {
   const modeledDurationMs = Math.max(lastArrivalMs, lastCompletionMs);
   const durationSeconds = modeledDurationMs > 0 ? modeledDurationMs / 1000 : 0;
   const meanLatencyMs = mean(successfulLatencies);
-  const throughputPerSecond = durationSeconds === 0 ? successfulRequests : successfulRequests / durationSeconds;
-  const averageInSystem = modeledDurationMs === 0 ? 0 : sum(successfulLatencies) / modeledDurationMs;
-  const littleLawEstimate = meanLatencyMs === null ? 0 : throughputPerSecond * (meanLatencyMs / 1000);
+  const throughputPerSecond =
+    durationSeconds === 0 ? successfulRequests : successfulRequests / durationSeconds;
+  const averageInSystem =
+    modeledDurationMs === 0 ? 0 : sum(successfulLatencies) / modeledDurationMs;
+  const littleLawEstimate =
+    meanLatencyMs === null ? 0 : throughputPerSecond * (meanLatencyMs / 1000);
 
   return {
     requests,
@@ -290,7 +303,10 @@ export function simulate(config: SimulationConfig): SimulationResult {
     p95LatencyMs: percentile(successfulLatencies, 0.95),
     meanQueueDelayMs: mean(queueDelays),
     p95QueueDelayMs: percentile(queueDelays, 0.95),
-    meanBackpressureDelayMs: requests.length === 0 ? 0 : sum(requests.map((request) => request.backpressureDelayMs)) / requests.length,
+    meanBackpressureDelayMs:
+      requests.length === 0
+        ? 0
+        : sum(requests.map((request) => request.backpressureDelayMs)) / requests.length,
     averageInSystem,
     littleLawEstimate,
     modeledDurationMs,
@@ -329,7 +345,10 @@ function applyBackpressure({
   while (completionTimes.filter((completionMs) => completionMs > candidateMs).length >= limit) {
     const nextCompletionMs = completionTimes
       .filter((completionMs) => completionMs > candidateMs)
-      .reduce((earliest, completionMs) => Math.min(earliest, completionMs), Number.POSITIVE_INFINITY);
+      .reduce(
+        (earliest, completionMs) => Math.min(earliest, completionMs),
+        Number.POSITIVE_INFINITY,
+      );
 
     if (!Number.isFinite(nextCompletionMs)) {
       break;

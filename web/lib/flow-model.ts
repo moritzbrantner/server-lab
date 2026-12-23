@@ -72,8 +72,7 @@ export function simulateFlow(config: FlowSimulationConfig): FlowSimulationResult
       const startMs = Math.max(arrivalMs, connection.availableAtMs);
       const slow = config.slowEvery > 0 && globalChildOrdinal % config.slowEvery === 0;
       const serviceMs = slow ? config.slowServiceMs : config.normalServiceMs;
-      const handshakeMs =
-        config.reuseConnections && connection.used ? 0 : config.handshakeMs;
+      const handshakeMs = config.reuseConnections && connection.used ? 0 : config.handshakeMs;
       const completionMs = startMs + handshakeMs + serviceMs;
       const queueDelayMs = startMs - arrivalMs;
 

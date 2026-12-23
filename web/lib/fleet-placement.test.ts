@@ -43,12 +43,8 @@ describe("fleet-level multi-region placement", () => {
       },
     ];
 
-    expect(placeFleet("min-average-rtt", rooms, capacities).rooms[0]?.regionId).toBe(
-      "eu-central",
-    );
-    expect(placeFleet("min-worst-rtt", rooms, capacities).rooms[0]?.regionId).toBe(
-      "eu-central",
-    );
+    expect(placeFleet("min-average-rtt", rooms, capacities).rooms[0]?.regionId).toBe("eu-central");
+    expect(placeFleet("min-worst-rtt", rooms, capacities).rooms[0]?.regionId).toBe("eu-central");
   });
 
   test("all policies respect health and hard regional capacity", () => {
@@ -68,9 +64,7 @@ describe("fleet-level multi-region placement", () => {
     ] as const) {
       const result = placeFleet(policy, rooms, constrained);
       expect(result.rooms.some((room) => room.regionId === "us-east")).toBe(false);
-      expect(result.regions.every((region) => region.usedUnits <= region.capacityUnits)).toBe(
-        true,
-      );
+      expect(result.regions.every((region) => region.usedUnits <= region.capacityUnits)).toBe(true);
       expect(result.rejectedRooms).toBeGreaterThan(0);
     }
   });
@@ -78,12 +72,7 @@ describe("fleet-level multi-region placement", () => {
   test("rendezvous hashing avoids avoidable churn when a region fails and spare capacity exists", () => {
     const rooms = generateRoomWorkload(24, "balanced");
     const roomy = capacities.map((capacity) => ({ ...capacity, capacityUnits: 200 }));
-    const comparison = compareRegionFailure(
-      "rendezvous",
-      rooms,
-      roomy,
-      "us-east",
-    );
+    const comparison = compareRegionFailure("rendezvous", rooms, roomy, "us-east");
 
     expect(comparison.forcedMoves).toBeGreaterThan(0);
     expect(comparison.extraMoves).toBe(0);
@@ -91,11 +80,7 @@ describe("fleet-level multi-region placement", () => {
   });
 
   test("load-aware placement spreads work without exceeding capacity", () => {
-    const result = placeFleet(
-      "load-aware",
-      generateRoomWorkload(60, "balanced"),
-      capacities,
-    );
+    const result = placeFleet("load-aware", generateRoomWorkload(60, "balanced"), capacities);
 
     expect(result.rejectedRooms).toBe(0);
     expect(result.regions.filter((region) => region.roomCount > 0)).toHaveLength(3);
@@ -112,8 +97,8 @@ describe("fleet-level multi-region placement", () => {
     );
 
     expect(comparison.forcedMoves).toBeGreaterThan(0);
-    expect(
-      comparison.forcedMoves + comparison.extraMoves + comparison.unchangedRooms,
-    ).toBe(comparison.baseline.assignedRooms);
+    expect(comparison.forcedMoves + comparison.extraMoves + comparison.unchangedRooms).toBe(
+      comparison.baseline.assignedRooms,
+    );
   });
 });

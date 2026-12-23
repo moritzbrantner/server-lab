@@ -106,7 +106,9 @@ function clientSite(id: ClientSiteId): ClientSiteDefinition {
 }
 
 function healthyRegionIds(config: GlobalIngressConfig): GlobalRegionId[] {
-  return GLOBAL_REGIONS.map((region) => region.id).filter((regionId) => config.healthyRegions[regionId]);
+  return GLOBAL_REGIONS.map((region) => region.id).filter(
+    (regionId) => config.healthyRegions[regionId],
+  );
 }
 
 function lowestLatencyRegion(
@@ -121,7 +123,8 @@ function lowestLatencyRegion(
 
   let bestRtt = site.baseRttMs[selected] + clampInteger(addedLatencyMs[selected], 0, 1000);
   for (const candidate of candidates.slice(1)) {
-    const candidateRtt = site.baseRttMs[candidate] + clampInteger(addedLatencyMs[candidate], 0, 1000);
+    const candidateRtt =
+      site.baseRttMs[candidate] + clampInteger(addedLatencyMs[candidate], 0, 1000);
     if (candidateRtt < bestRtt) {
       selected = candidate;
       bestRtt = candidateRtt;
@@ -131,7 +134,10 @@ function lowestLatencyRegion(
   return selected;
 }
 
-function geographicFallbackRegion(site: ClientSiteDefinition, candidates: readonly GlobalRegionId[]): GlobalRegionId {
+function geographicFallbackRegion(
+  site: ClientSiteDefinition,
+  candidates: readonly GlobalRegionId[],
+): GlobalRegionId {
   const zeroPenalty: Record<GlobalRegionId, number> = {
     "eu-central": 0,
     "us-east": 0,
@@ -228,11 +234,15 @@ export function simulateGlobalIngress(config: GlobalIngressConfig): GlobalIngres
   }
 
   const successful = requests.filter((request) => request.totalRttMs !== null);
-  const rtts = successful.flatMap((request) => (request.totalRttMs === null ? [] : [request.totalRttMs]));
+  const rtts = successful.flatMap((request) =>
+    request.totalRttMs === null ? [] : [request.totalRttMs],
+  );
 
   const regions = GLOBAL_REGIONS.map((region): GlobalRegionSummary => {
     const routed = successful.filter((request) => request.selectedRegion === region.id);
-    const regionRtts = routed.flatMap((request) => (request.totalRttMs === null ? [] : [request.totalRttMs]));
+    const regionRtts = routed.flatMap((request) =>
+      request.totalRttMs === null ? [] : [request.totalRttMs],
+    );
     return {
       regionId: region.id,
       healthy: config.healthyRegions[region.id],
@@ -249,7 +259,9 @@ export function simulateGlobalIngress(config: GlobalIngressConfig): GlobalIngres
     successfulRequests: successful.length,
     failedRequests: requests.length - successful.length,
     crossRegionRequests: requests.filter((request) => request.crossRegion).length,
-    healthFailovers: requests.filter((request) => request.healthFailover && request.selectedRegion !== null).length,
+    healthFailovers: requests.filter(
+      (request) => request.healthFailover && request.selectedRegion !== null,
+    ).length,
     meanRttMs: mean(rtts),
     p95RttMs: percentile95(rtts),
   };

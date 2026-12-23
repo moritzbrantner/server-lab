@@ -12,7 +12,7 @@ The browser models are not presented as infrastructure benchmarks, and native ti
 
 ## Curriculum
 
-The teaching site has six top-level lessons, with the authoritative multiplayer proof living beside the site as a separate transport/game-authority experiment.
+[The site](https://moritzbrantner.github.io/server-lab/) has six topics, with the authoritative multiplayer proof living beside the site as a separate transport/game-authority experiment.
 
 ### Routing & capacity
 
@@ -56,6 +56,7 @@ A separate stateful version model teaches:
 7. **Read quorums** — majority reads expose why intersecting read/write quorums can recover the newest acknowledged version.
 8. **Replica lag** — divergence is measured in versions and pending replication updates.
 9. **Partitions** — a follower can remain client-readable while its replication link to the leader is cut.
+10. **Two writers** — both regions edit one list while their link is cut. A single leader rejects the edits of the other region; conflict-free replication accepts and merges them. The merge rules come from [`crdt-lab`](https://github.com/moritzbrantner/crdt-lab), compiled to WebAssembly from `two-region-list/`.
 
 ### Recovery & coordination
 
@@ -118,13 +119,15 @@ See [`authoritative/README.md`](authoritative/README.md) and [`docs/contracts/au
 
 ### Web
 
+The site is a static Next.js export with the page frame and components of [`ui`](https://github.com/moritzbrantner/ui).
+
 ```bash
+./scripts/build-wasm.sh
 cd web
 bun install
-bun run typecheck
-bun test
-bun run build
 bun run dev
+bun run check
+bun run test:browser
 ```
 
 ### Native Rust
