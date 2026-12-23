@@ -11,9 +11,10 @@
     "lint": "oxlint app components lib scripts test",
     "format": "oxfmt app components lib scripts test *.ts *.json",
     "format:check": "oxfmt --check app components lib scripts test *.ts *.json",
-    "test": "bun test components lib",
+    "test": "bun test components lib test/unit test/properties",
     "test:browser": "playwright test",
-    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run build"
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run performance check && bun run build",
+    "performance": "bun scripts/performance.ts"
   },
   "dependencies": {
     "@moritzbrantner/ui": "github:moritzbrantner/ui#11c802dad5c0991e3e0e123fabd64b2b58ecdc00",
@@ -29,9 +30,11 @@
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "fast-check": "5.0.1",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
     "tailwindcss": "4.3.5",
-    "typescript": "7.1.2"
+    "typescript": "7.1.2",
+    "xstate": "5.33.5"
   }
 }

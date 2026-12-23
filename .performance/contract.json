@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 2,
+  "suite": "server-lab/model-cost",
+  "description": "Deterministic cost in the browser models. Every value is a count or simulated time and must equal the committed results exactly. It says nothing about the speed of a real server.",
+  "scenarios": [
+    {
+      "id": "sharding",
+      "kind": "scaling",
+      "description": "A ninth node joins eight nodes that hold 250 to 4,000 keys.",
+      "dimensions": {
+        "keys": "250+500+1000+2000+4000",
+        "variants": "modulo+ring-1+ring-100",
+        "seed": 0
+      },
+      "correctnessEvidence": [
+        "the ring equals a search over all points",
+        "keys move only to the new node"
+      ],
+      "metrics": [
+        {
+          "name": "keys",
+          "unit": "keys",
+          "direction": "higher",
+          "signal": "operation-count",
+          "blocking": true
+        },
+        {
+          "name": "moved_keys",
+          "unit": "keys",
+          "direction": "lower",
+          "signal": "operation-count",
+          "blocking": true
+        },
+        {
+          "name": "fullest_node_keys",
+          "unit": "keys",
+          "direction": "lower",
+          "signal": "operation-count",
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "id": "slow-replica",
+      "kind": "scaling",
+      "description": "100 to 1,600 requests, one every 10 ms, at three fast replicas and one slow one.",
+      "dimensions": {
+        "requests": "100+200+400+800+1600",
+        "variants": "round-robin+random+least-connections",
+        "seed": 24311
+      },
+      "correctnessEvidence": [
+        "one replica equals a queue stepped every millisecond",
+        "every request ends once"
+      ],
+      "metrics": [
+        {
+          "name": "completed",
+          "unit": "requests",
+          "direction": "higher",
+          "signal": "operation-count",
+          "blocking": true
+        },
+        {
+          "name": "dropped",
+          "unit": "requests",
+          "direction": "lower",
+          "signal": "operation-count",
+          "blocking": true
+        },
+        {
+          "name": "waited_ms",
+          "unit": "simulated ms",
+          "direction": "lower",
+          "signal": "operation-count",
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "id": "host-failure",
+      "kind": "scaling",
+      "description": "15 to 240 rooms on three hosts, of which one fails.",
+      "dimensions": {
+        "rooms": "15+30+60+120+240",
+        "variants": "round-robin+least-loaded+rendezvous+power-of-two",
+        "seed": 0
+      },
+      "correctnessEvidence": [
+        "no process exceeds its capacity",
+        "kept, forced and extra moves add up to all placed rooms"
+      ],
+      "metrics": [
+        {
+          "name": "rooms_kept",
+          "unit": "rooms",
+          "direction": "higher",
+          "signal": "operation-count",
+          "blocking": true
+        },
+        {
+          "name": "extra_moves",
+          "unit": "rooms",
+          "direction": "lower",
+          "signal": "operation-count",
+          "blocking": true
+        },
+        {
+          "name": "fullest_process_units",
+          "unit": "units",
+          "direction": "lower",
+          "signal": "operation-count",
+          "blocking": true
+        }
+      ]
+    }
+  ]
+}

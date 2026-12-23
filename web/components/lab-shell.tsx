@@ -17,11 +17,14 @@ export function LabShell({ children }: { children: ReactNode }) {
       homeHref="/"
       linkComponent={Link}
       familyLabel="Labs"
-      nav={topics.map((topic) => ({
-        label: topic.name,
-        href: topic.pages[0].path,
-        active: topic === current,
-      }))}
+      nav={[
+        ...topics.map((topic) => ({
+          label: topic.name,
+          href: topic.pages[0].path,
+          active: topic === current,
+        })),
+        { label: "Costs", href: "/costs/", active: pathname === "/costs/" },
+      ]}
       builtWith={[
         {
           label: "ui",

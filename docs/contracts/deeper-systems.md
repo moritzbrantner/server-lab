@@ -41,7 +41,7 @@ The sharding exhibit compares modulo placement with a consistent-hash ring.
 
 It models:
 
-- deterministic FNV-1a-style key hashing;
+- deterministic FNV-1a key hashing with the final mix of MurmurHash3, so that similar names spread over the ring;
 - adding one node to an existing shard set;
 - key movement before versus after that topology change;
 - virtual nodes on the consistent-hash ring;

@@ -14,3 +14,6 @@ crdt-lab = { git = "https://github.com/moritzbrantner/crdt-lab", rev = "7ab933fe
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 wasm-bindgen = "=0.2.130"
+
+[dev-dependencies]
+proptest = "1"

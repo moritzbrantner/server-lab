@@ -84,6 +84,7 @@ export type SimulationResult = {
 };
 
 type ScheduledWork = {
+  serverArrivalMs: number;
   serviceStartMs: number;
   serviceEndMs: number;
 };
@@ -182,9 +183,11 @@ export function simulate(config: SimulationConfig): SimulationResult {
     const workerIndex = earliestWorkerIndex(node.workerAvailableMs);
     const serviceStartMs = Math.max(serverArrivalMs, node.workerAvailableMs[workerIndex]);
     const queueDelayMs = serviceStartMs - serverArrivalMs;
-    const queueDepth = node.scheduled.filter(
-      (work) => work.serviceStartMs > serverArrivalMs,
-    ).length;
+    // With jitter, a request can overtake an earlier one that is still on the network.
+    const present = () => node.scheduled.filter((work) => work.serverArrivalMs <= serverArrivalMs);
+    const queueLength = () =>
+      present().filter((work) => work.serviceStartMs > serverArrivalMs).length;
+    const queueDepth = queueLength();
     const failureReason = admissionFailureReason({
       overloadPolicy: config.overloadPolicy,
       queueDelayMs,
@@ -216,13 +219,10 @@ export function simulate(config: SimulationConfig): SimulationResult {
     const latencyMs = completionMs - arrivalMs;
 
     node.workerAvailableMs[workerIndex] = serviceEndMs;
-    node.scheduled.push({ serviceStartMs, serviceEndMs });
+    node.scheduled.push({ serverArrivalMs, serviceStartMs, serviceEndMs });
     node.successfulRequests += 1;
-    node.peakInFlight = Math.max(node.peakInFlight, node.scheduled.length);
-    node.peakQueueDepth = Math.max(
-      node.peakQueueDepth,
-      node.scheduled.filter((work) => work.serviceStartMs > serverArrivalMs).length,
-    );
+    node.peakInFlight = Math.max(node.peakInFlight, present().length);
+    node.peakQueueDepth = Math.max(node.peakQueueDepth, queueLength());
     systemCompletionTimes.push(completionMs);
 
     requests.push({
