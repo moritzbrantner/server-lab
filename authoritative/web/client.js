@@ -220,7 +220,8 @@ function isMovementKey(code) {
 }
 
 window.addEventListener("keydown", (event) => {
-  if (!isMovementKey(event.code)) return;
+  // Typing in the endpoint field is text entry, not movement.
+  if (!isMovementKey(event.code) || event.target === endpointInput) return;
   event.preventDefault();
   pressed.add(event.code);
   updateAxes();
@@ -230,6 +231,12 @@ window.addEventListener("keyup", (event) => {
   if (!isMovementKey(event.code)) return;
   event.preventDefault();
   pressed.delete(event.code);
+  updateAxes();
+});
+
+// A key released while another window has focus never reaches this page.
+window.addEventListener("blur", () => {
+  pressed.clear();
   updateAxes();
 });
 
@@ -271,10 +278,17 @@ async function connect(endpoint) {
   setStatus("Connecting…");
   const currentTransport = new WebTransport(endpoint);
   transport = currentTransport;
-  await currentTransport.ready;
+  let welcome;
+  try {
+    await currentTransport.ready;
+    welcome = await readWelcome(currentTransport);
+  } catch (error) {
+    // A newer attempt or a disconnect closed this transport; the page state is no longer ours.
+    if (transport !== currentTransport) return;
+    throw error;
+  }
   if (transport !== currentTransport) return;
 
-  const welcome = await readWelcome(currentTransport);
   localPlayerId = welcome.playerId;
   timeline = new PresentationTimeline({ localPlayerId });
   playerOutput.textContent = `${welcome.playerId} · ${welcome.tickHz} Hz · max ${welcome.maxPlayers}`;
@@ -299,6 +313,8 @@ async function connect(endpoint) {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
+  // Submitting with Enter keeps focus in the field, where movement keys are text.
+  endpointInput.blur();
   connect(endpointInput.value.trim()).catch((error) => {
     disconnect(`Connection failed: ${error.message}`);
   });
