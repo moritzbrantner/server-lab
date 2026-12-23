@@ -96,7 +96,11 @@ function Results({ workload }: { workload: Workload }) {
       <p className="max-w-3xl">{workload.description}</p>
       <div className="grid gap-4 lg:grid-cols-2">
         {(sizeIsUseful ? workload.induced : quantities).map((quantity) => (
-          <Surface key={`${workload.id}-${quantity.id}`} aria-label={quantity.label}>
+          <Surface
+            key={`${workload.id}-${quantity.id}`}
+            aria-label={quantity.label}
+            className="grid content-start gap-4"
+          >
             <SurfaceHeader>
               <SurfaceTitle>{quantity.label}</SurfaceTitle>
               {quantity.description ? (
