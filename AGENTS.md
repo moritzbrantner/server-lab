@@ -30,7 +30,7 @@ Run the checks that match the changed surface before opening a pull request.
 
 Property tests in `web/test/properties/` and `two-region-list/` use fixed seeds. `web/test/journeys/` holds a state machine of the site, from which Playwright journeys are planned. Write its expectations by hand; it must not import from the site.
 
-`web/lib/workloads.ts` defines the deterministic cost workloads and `.performance/results.json` holds their committed counts, which `bun run check` compares exactly. The costs page charts that file. After an intended change, run `bun run performance update` in `web/` and explain the difference in the pull request. Never add a wall-clock time to the results.
+`web/lib/workloads.ts` defines the deterministic cost workloads and `.performance/results.json` holds their committed counts, which `bun run check` compares exactly. The benchmarks page charts that file. After an intended change, run `bun run performance update` in `web/` and explain the difference in the pull request. Never add a wall-clock time to the results.
 
 ## Website
 

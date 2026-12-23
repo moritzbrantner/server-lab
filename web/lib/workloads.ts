@@ -9,7 +9,7 @@ import { type LoadBalancingPolicy, simulate } from "./simulation";
 
 /**
  * Workloads that count exact work in the browser models. `scripts/performance.ts` compares them
- * with `.performance/results.json`, and the costs page charts that file and can run them again.
+ * with `.performance/results.json`, and the benchmarks page charts that file and can run them again.
  * They use whole numbers only, so every browser counts the same. They measure no real server.
  */
 export type Unit = "keys" | "ms" | "requests" | "rooms" | "units";
