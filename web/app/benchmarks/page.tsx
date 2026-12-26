@@ -1,19 +1,10 @@
-import type { Metadata } from "next";
-
 import { Benchmarks } from "@/components/benchmarks";
+import { pageMetadata } from "@/lib/pages";
 
-const title = "What each choice costs";
-const summary =
-  "Moved keys, waiting requests and moved rooms, counted for the same tasks at five sizes.";
-
-export const metadata: Metadata = { title, description: summary };
+export const metadata = pageMetadata("/benchmarks/");
 
 export default function BenchmarksPage() {
   return (
-    <Benchmarks
-      title={title}
-      summary={summary}
-      source="https://github.com/moritzbrantner/server-lab/blob/main/web/lib/workloads.ts"
-    />
+    <Benchmarks source="https://github.com/moritzbrantner/server-lab/blob/main/web/lib/workloads.ts" />
   );
 }
