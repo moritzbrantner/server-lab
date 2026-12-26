@@ -156,5 +156,9 @@ export function pageInfo(path: PagePath): PageInfo {
 
 export function pageMetadata(path: PagePath) {
   const { title, summary } = pageInfo(path);
-  return { title, description: summary };
+  // The home page does not get the title template of the layout beside it.
+  return {
+    title: path === "/" ? { absolute: `${title} · Server Lab` } : title,
+    description: summary,
+  };
 }
