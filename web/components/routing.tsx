@@ -2,8 +2,9 @@
 
 import { useMemo } from "react";
 
-import { ms, percent, words } from "@/lib/format";
+import { ms, percent, plural, words } from "@/lib/format";
 import {
+  type FailureReason,
   type LoadBalancingPolicy,
   type OverloadPolicy,
   type RequestResult,
@@ -12,66 +13,116 @@ import {
 } from "@/lib/simulation";
 
 import {
-  BarList,
   DataTable,
   Experiment,
-  Findings,
+  More,
   Numbers,
   Outcome,
   Presets,
   Readings,
-  Route,
   SeedControl,
   SelectControl,
+  SettingGroup,
   SwitchControl,
   useSettings,
 } from "./experiment";
+import { BarList, Legend, Phases, Route, type Span, Timeline } from "./pictures";
 
 const policies: Record<LoadBalancingPolicy, string> = {
   "round-robin": "Round robin",
   "least-connections": "Least connections",
   random: "Random",
 };
+const policyHints: Record<LoadBalancingPolicy, string> = {
+  "round-robin": "Takes the replicas in turn, so every one gets the same number of requests.",
+  "least-connections":
+    "Picks the replica with the fewest open requests, so a slow one gets fewer of them.",
+  random: "Picks any working replica.",
+};
 const overloadPolicies: Record<OverloadPolicy, string> = {
   queue: "Wait in a bounded queue",
   reject: "Reject when busy",
   "shed-load": "Drop when the wait is too long",
 };
-const requestCount = 120;
-
-const initial = {
-  policy: "round-robin" as LoadBalancingPolicy,
-  overloadPolicy: "queue" as OverloadPolicy,
-  replicas: 3,
-  requestsPerSecond: 20,
-  networkLatencyMs: 25,
-  serviceTimeMs: 40,
-  latencyJitterMs: 8,
-  maxConcurrentRequests: 2,
-  queueCapacity: 6,
-  maxQueueWaitMs: 120,
-  burst: false,
-  burstMultiplier: 4,
-  backpressure: false,
-  backpressureLimit: 8,
-  failure: true,
-  slowReplica: false,
-  seed: 7,
+const overloadHints: Record<OverloadPolicy, string> = {
+  queue:
+    "Requests wait in line until all queue places are taken. A queue adds waiting time, not capacity.",
+  reject: "Nobody waits. A rejected request fails at once, and the others stay fast.",
+  "shed-load": "Requests wait only if their turn comes soon enough.",
 };
-type Settings = typeof initial;
+const failureTexts: Record<FailureReason, string> = {
+  "no-healthy-node": "no replica was working",
+  "over-capacity": "all workers were busy",
+  "queue-full": "all workers and queue places were taken",
+  "shed-load": "the wait would have been too long",
+};
+const requestCount = 120;
+const burst = {
+  startRequest: Math.floor(requestCount * 0.35),
+  requestCount: Math.floor(requestCount * 0.3),
+};
 
-const calm: Partial<Settings> = {
+const calm = {
   failure: false,
   slowReplica: false,
   backpressure: false,
   burst: false,
-  policy: "least-connections",
-  overloadPolicy: "queue",
+  policy: "least-connections" as LoadBalancingPolicy,
+  overloadPolicy: "queue" as OverloadPolicy,
   networkLatencyMs: 20,
   latencyJitterMs: 4,
   serviceTimeMs: 40,
   maxQueueWaitMs: 120,
 };
+const burstExample = {
+  ...calm,
+  replicas: 2,
+  requestsPerSecond: 20,
+  maxConcurrentRequests: 1,
+  queueCapacity: 5,
+  burst: true,
+  burstMultiplier: 5,
+};
+const initial = { ...burstExample, backpressureLimit: 8, seed: 7 };
+type Settings = typeof initial;
+
+const examples: readonly (readonly [string, Partial<Settings>])[] = [
+  [
+    "Steady",
+    {
+      ...calm,
+      replicas: 3,
+      requestsPerSecond: 20,
+      maxConcurrentRequests: 2,
+      queueCapacity: 6,
+    },
+  ],
+  [
+    "Saturated",
+    {
+      ...calm,
+      replicas: 2,
+      requestsPerSecond: 70,
+      maxConcurrentRequests: 1,
+      queueCapacity: 4,
+    },
+  ],
+  ["Burst", burstExample],
+  [
+    "Server fails",
+    {
+      ...calm,
+      failure: true,
+      policy: "round-robin",
+      replicas: 3,
+      requestsPerSecond: 20,
+      maxConcurrentRequests: 2,
+      queueCapacity: 6,
+      networkLatencyMs: 25,
+      latencyJitterMs: 8,
+    },
+  ],
+];
 
 function run(settings: Settings) {
   const spanMs = ((requestCount - 1) * 1000) / settings.requestsPerSecond;
@@ -96,13 +147,7 @@ function run(settings: Settings) {
     overloadPolicy: settings.overloadPolicy,
     maxQueueWaitMs: settings.maxQueueWaitMs,
     backpressureLimit: settings.backpressure ? settings.backpressureLimit : 0,
-    burst: settings.burst
-      ? {
-          startRequest: Math.floor(requestCount * 0.35),
-          requestCount: Math.floor(requestCount * 0.3),
-          multiplier: settings.burstMultiplier,
-        }
-      : undefined,
+    burst: settings.burst ? { ...burst, multiplier: settings.burstMultiplier } : undefined,
     seed: settings.seed,
     latencyJitterMs: settings.latencyJitterMs,
     nodes,
@@ -110,146 +155,267 @@ function run(settings: Settings) {
   return { nodes, result };
 }
 
+/** What happened, the reason, and the price. */
+function summarize(settings: Settings, { nodes, result }: ReturnType<typeof run>) {
+  const answered = result.requests.filter((request) => request.success);
+  const slowest = answered.reduce<RequestResult | undefined>(
+    (found, request) => ((request.latencyMs ?? 0) > (found?.latencyMs ?? -1) ? request : found),
+    undefined,
+  );
+  const unreachable = result.failedRequests - result.overloadDroppedRequests;
+  const lost = [
+    result.overloadDroppedRequests > 0
+      ? `${result.overloadDroppedRequests} of ${requestCount} requests were rejected.`
+      : "",
+    unreachable > 0 ? `${plural(unreachable, "request")} found no working server.` : "",
+  ].filter(Boolean);
+  const peak = settings.requestsPerSecond * (settings.burst ? settings.burstMultiplier : 1);
+  const capacity = result.nominalServiceCapacityPerSecond;
+  const waited = slowest?.queueDelayMs ?? 0;
+  return (
+    <>
+      <strong className="font-medium">
+        {lost.length > 0 ? lost.join(" ") : `All ${requestCount} requests were answered.`}
+      </strong>{" "}
+      {settings.burst ? "During the burst, " : ""}
+      {peak} requests arrive per second, and the servers can finish {capacity.toFixed(0)}.{" "}
+      {slowest
+        ? `The slowest answer took ${ms(slowest.latencyMs, 0)}${waited >= 1 ? `, ${ms(waited, 0)} of it waiting in a queue` : ""}.`
+        : null}
+      {nodes.some((node) => node.failures) && nodes.length > 1
+        ? " While server-1 was down, the others took its requests."
+        : null}
+    </>
+  );
+}
+
 export function RoutingExperiment() {
   const [settings, update] = useSettings(initial);
-  const { nodes, result } = useMemo(() => run(settings), [settings]);
+  const outcome = useMemo(() => run(settings), [settings]);
+  const { nodes, result } = outcome;
   const peakRouted = Math.max(1, ...result.nodeMetrics.map((metric) => metric.routedRequests));
 
   return (
     <Experiment
       path="/"
-      note="The model replays the same requests for the same settings and seed. It is not a benchmark. Requests end when the reply arrives, so the network delay counts twice."
+      note="The model replays the same requests for the same settings and seed. It is not a benchmark. A request ends when the reply arrives, so the network delay counts twice."
+      result={summarize(settings, outcome)}
+      presets={<Presets initial={initial} settings={settings} update={update} items={examples} />}
       controls={
         <>
-          <Presets
-            items={[
-              [
-                "Steady",
-                () =>
-                  update({
-                    ...calm,
-                    replicas: 3,
-                    requestsPerSecond: 20,
-                    maxConcurrentRequests: 2,
-                    queueCapacity: 6,
-                  }),
-              ],
-              [
-                "Saturated",
-                () =>
-                  update({
-                    ...calm,
-                    replicas: 2,
-                    requestsPerSecond: 70,
-                    maxConcurrentRequests: 1,
-                    queueCapacity: 4,
-                  }),
-              ],
-              [
-                "Burst",
-                () =>
-                  update({
-                    ...calm,
-                    replicas: 2,
-                    requestsPerSecond: 20,
-                    maxConcurrentRequests: 1,
-                    queueCapacity: 5,
-                    burst: true,
-                    burstMultiplier: 5,
-                  }),
-              ],
-            ]}
-          />
-          <SelectControl
-            label="Load balancer"
-            value={settings.policy}
-            options={policies}
-            onChange={(policy) => update({ policy })}
-          />
-          <SelectControl
-            label="When all workers are busy"
-            value={settings.overloadPolicy}
-            options={overloadPolicies}
-            onChange={(overloadPolicy) => update({ overloadPolicy })}
-          />
-          <Numbers
-            settings={settings}
-            update={update}
-            fields={[
-              { key: "replicas", label: "Replicas", min: 1, max: 6 },
-              { key: "requestsPerSecond", label: "Requests", min: 2, max: 100, unit: "per s" },
-              { key: "maxConcurrentRequests", label: "Workers per replica", min: 1, max: 8 },
-              { key: "queueCapacity", label: "Queue places", min: 0, max: 24 },
-              {
-                key: "networkLatencyMs",
-                label: "One-way delay",
-                min: 0,
-                max: 160,
-                step: 5,
-                unit: "ms",
-              },
-              {
-                key: "serviceTimeMs",
-                label: "Service time",
-                min: 5,
-                max: 240,
-                step: 5,
-                unit: "ms",
-              },
-              { key: "latencyJitterMs", label: "Jitter", min: 0, max: 60, step: 2, unit: "ms" },
-            ]}
-          />
-          {settings.overloadPolicy === "shed-load" ? (
+          <SettingGroup title="Traffic">
+            <Numbers
+              settings={settings}
+              update={update}
+              fields={[
+                { key: "requestsPerSecond", label: "Requests", min: 2, max: 100, unit: "per s" },
+              ]}
+            />
+            <SwitchControl
+              label="Burst in the middle"
+              checked={settings.burst}
+              onChange={(next) => update({ burst: next })}
+            />
+            {settings.burst ? (
+              <Numbers
+                settings={settings}
+                update={update}
+                fields={[
+                  {
+                    key: "burstMultiplier",
+                    label: "Burst rate",
+                    hint: "36 requests arrive this much faster.",
+                    min: 2,
+                    max: 8,
+                    unit: "×",
+                  },
+                ]}
+              />
+            ) : null}
+          </SettingGroup>
+          <SettingGroup title="Servers">
             <Numbers
               settings={settings}
               update={update}
               fields={[
                 {
-                  key: "maxQueueWaitMs",
-                  label: "Longest wait",
-                  min: 0,
-                  max: 500,
-                  step: 10,
+                  key: "replicas",
+                  label: "Replicas",
+                  hint: "Identical servers.",
+                  min: 1,
+                  max: 6,
+                },
+                {
+                  key: "maxConcurrentRequests",
+                  label: "Workers per replica",
+                  hint: "Requests that one server handles at once.",
+                  min: 1,
+                  max: 8,
+                },
+                {
+                  key: "serviceTimeMs",
+                  label: "Service time",
+                  hint: "Work for one request.",
+                  min: 5,
+                  max: 240,
+                  step: 5,
                   unit: "ms",
                 },
               ]}
             />
-          ) : null}
-          <SwitchControl
-            label="Burst in the middle"
-            checked={settings.burst}
-            onChange={(burst) => update({ burst })}
-          />
-          {settings.burst ? (
+            <SelectControl
+              label="Load balancer"
+              value={settings.policy}
+              options={policies}
+              hints={policyHints}
+              onChange={(policy) => update({ policy })}
+            />
+            <SelectControl
+              label="When all workers are busy"
+              value={settings.overloadPolicy}
+              options={overloadPolicies}
+              hints={overloadHints}
+              onChange={(overloadPolicy) => update({ overloadPolicy })}
+            />
+            {settings.overloadPolicy === "reject" ? null : (
+              <Numbers
+                settings={settings}
+                update={update}
+                fields={[
+                  {
+                    key: "queueCapacity",
+                    label: "Queue places",
+                    hint: "Waiting requests per replica.",
+                    min: 0,
+                    max: 24,
+                  },
+                ]}
+              />
+            )}
+            {settings.overloadPolicy === "shed-load" ? (
+              <Numbers
+                settings={settings}
+                update={update}
+                fields={[
+                  {
+                    key: "maxQueueWaitMs",
+                    label: "Longest wait",
+                    min: 0,
+                    max: 500,
+                    step: 10,
+                    unit: "ms",
+                  },
+                ]}
+              />
+            ) : null}
+          </SettingGroup>
+          <SettingGroup title="Failures">
+            <SwitchControl
+              label="server-1 fails in the middle"
+              checked={settings.failure}
+              onChange={(failure) => update({ failure })}
+            />
+            <SwitchControl
+              label="Last replica is 4× slower"
+              checked={settings.slowReplica}
+              onChange={(slowReplica) => update({ slowReplica })}
+            />
+          </SettingGroup>
+          <More title="Network, client limit and seed">
             <Numbers
               settings={settings}
               update={update}
-              fields={[{ key: "burstMultiplier", label: "Burst rate", min: 2, max: 8, unit: "×" }]}
+              fields={[
+                {
+                  key: "networkLatencyMs",
+                  label: "One-way delay",
+                  hint: "From the client to a server.",
+                  min: 0,
+                  max: 160,
+                  step: 5,
+                  unit: "ms",
+                },
+                {
+                  key: "latencyJitterMs",
+                  label: "Jitter",
+                  hint: "How much the delay varies from request to request.",
+                  min: 0,
+                  max: 60,
+                  step: 2,
+                  unit: "ms",
+                },
+              ]}
             />
-          ) : null}
-          <SwitchControl
-            label="Client limits open requests"
-            checked={settings.backpressure}
-            onChange={(backpressure) => update({ backpressure })}
-          />
-          {settings.backpressure ? (
-            <Numbers
-              settings={settings}
-              update={update}
-              fields={[{ key: "backpressureLimit", label: "Open requests", min: 1, max: 32 }]}
+            <SwitchControl
+              label="Client limits open requests"
+              hint="Also called backpressure: the client waits for answers before it sends more."
+              checked={settings.backpressure}
+              onChange={(backpressure) => update({ backpressure })}
             />
-          ) : null}
-          <SwitchControl
-            label="server-1 fails in the middle"
-            checked={settings.failure}
-            onChange={(failure) => update({ failure })}
+            {settings.backpressure ? (
+              <Numbers
+                settings={settings}
+                update={update}
+                fields={[{ key: "backpressureLimit", label: "Open requests", min: 1, max: 32 }]}
+              />
+            ) : null}
+            <SeedControl value={settings.seed} onCommit={(seed) => update({ seed })} />
+          </More>
+        </>
+      }
+      details={
+        <>
+          <Readings
+            items={[
+              ["Answered", `${result.successfulRequests} of ${result.attemptedRequests}`],
+              ["Availability", percent(result.availability)],
+              ["Dropped by overload", result.overloadDroppedRequests],
+              ["Requests queued", result.queuedRequests],
+              ["Half are faster than", ms(result.p50LatencyMs)],
+              ["95 of 100 are faster than", ms(result.p95LatencyMs)],
+              ["95 of 100 wait at most", ms(result.p95QueueDelayMs)],
+              ["Held back by the client, mean", ms(result.meanBackpressureDelayMs)],
+              ["Arriving, mean", `${result.measuredArrivalRatePerSecond.toFixed(1)} per s`],
+              ["Finishing, mean", `${result.throughputPerSecond.toFixed(1)} per s`],
+            ]}
           />
-          <SwitchControl
-            label="Last replica is 4× slower"
-            checked={settings.slowReplica}
-            onChange={(slowReplica) => update({ slowReplica })}
+          <DataTable
+            title="Little's law: open requests = completion rate × mean latency"
+            columns={["Mean open requests", "Completed", "Mean latency", "Rate × latency"]}
+            rows={[
+              [
+                result.averageInSystem.toFixed(2),
+                `${result.throughputPerSecond.toFixed(2)}/s`,
+                ms(result.meanLatencyMs),
+                result.littleLawEstimate.toFixed(2),
+              ],
+            ]}
           />
-          <SeedControl value={settings.seed} onCommit={(seed) => update({ seed })} />
+          <DataTable
+            title="First 12 requests"
+            columns={[
+              "Request",
+              "Planned",
+              "Sent",
+              "Replica",
+              "Result",
+              "Queue",
+              "Held back",
+              "Latency",
+            ]}
+            rows={result.requests.slice(0, 12).map((request) => [
+              request.requestId + 1,
+              ms(request.scheduledArrivalMs, 0),
+              ms(request.arrivalMs, 0),
+              request.nodeId ?? "none",
+              <Outcome key="result" good={request.success}>
+                {request.success ? "completed" : words(request.failureReason ?? "failed")}
+              </Outcome>,
+              ms(request.queueDelayMs),
+              ms(request.backpressureDelayMs),
+              ms(request.latencyMs),
+            ])}
+          />
         </>
       }
     >
@@ -264,168 +430,157 @@ export function RoutingExperiment() {
           { title: "Load balancer", value: policies[settings.policy] },
           {
             title: "Replicas",
-            value: `${settings.replicas} × ${settings.maxConcurrentRequests} workers`,
-            detail: `${result.nominalServiceCapacityPerSecond.toFixed(1)} requests/s capacity`,
+            value: `${settings.replicas} × ${settings.maxConcurrentRequests} ${settings.maxConcurrentRequests === 1 ? "worker" : "workers"}`,
+            detail: `finish ${result.nominalServiceCapacityPerSecond.toFixed(0)} requests/s`,
           },
         ]}
       />
-      <LatencyColumns requests={result.requests} />
-      <BarList
-        label="Requests per replica"
-        max={peakRouted}
-        items={result.nodeMetrics.map((metric, index) => {
-          const notes = [
-            nodes[index].failures ? "fails" : "",
-            nodes[index].serviceTimeMs === settings.serviceTimeMs ? "" : "slow",
-            metric.rejectedRequests > 0 ? `${metric.rejectedRequests} dropped` : "",
-          ].filter(Boolean);
-          return {
-            name: metric.nodeId,
-            value: metric.routedRequests,
-            note: notes.join(", "),
-            text: `${metric.successfulRequests} of ${metric.routedRequests} completed, at most ${metric.peakQueueDepth} queued, ${metric.peakInFlight} open`,
-          };
-        })}
+      <LatencyTimeline
+        requests={result.requests}
+        nodes={nodes}
+        burst={settings.burst ? settings.burstMultiplier : undefined}
       />
-      <Readings
-        items={[
-          ["Availability", percent(result.availability)],
-          ["Completed", `${result.successfulRequests} of ${result.attemptedRequests}`],
-          ["Median latency", ms(result.p50LatencyMs)],
-          ["95th percentile latency", ms(result.p95LatencyMs)],
-          ["Requests queued", result.queuedRequests],
-          ["95th percentile queue wait", ms(result.p95QueueDelayMs)],
-          ["Arriving", `${result.measuredArrivalRatePerSecond.toFixed(1)}/s`],
-          ["Completing", `${result.throughputPerSecond.toFixed(1)}/s`],
-          ["Capacity", `${result.nominalServiceCapacityPerSecond.toFixed(1)}/s`],
-          ["Dropped by overload", result.overloadDroppedRequests],
-        ]}
-      />
-      <Findings
-        items={[
-          [
-            "Queues",
-            `${result.queuedRequests} requests waited for a worker. A queue turns overload into latency. It adds no capacity.`,
-          ],
-          [
-            "Load balancing",
-            "Round robin gives every replica the same number of requests. Least connections sends fewer to a slow one.",
-          ],
-          [
-            "Overload",
-            `${result.overloadDroppedRequests} requests were dropped. Rejecting early keeps the latency of the others low.`,
-          ],
-          [
-            "Failure",
-            settings.failure
-              ? `server-1 is gone for 35% of the run, and ${percent(result.availability)} of the requests still succeed.`
-              : "No replica fails in this run.",
-          ],
-          [
-            "Bursts",
-            settings.burst
-              ? `30% of the requests arrive ${settings.burstMultiplier}× faster. That can overflow a queue even when the average rate is safe.`
-              : "All requests arrive at an even rate.",
-          ],
-          [
-            "Client limit",
-            settings.backpressure
-              ? `The client held requests back for ${result.meanBackpressureDelayMs.toFixed(1)} ms on average, so they wait there and not on the server.`
-              : "The client sends every request at once, however many are open.",
-          ],
-        ]}
-      />
-      <DataTable
-        title="Little's law: open requests = completion rate × mean latency"
-        columns={["Mean open requests", "Completed", "Mean latency", "Rate × latency"]}
-        rows={[
-          [
-            result.averageInSystem.toFixed(2),
-            `${result.throughputPerSecond.toFixed(2)}/s`,
-            ms(result.meanLatencyMs),
-            result.littleLawEstimate.toFixed(2),
-          ],
-        ]}
-      />
-      <DataTable
-        title="First 12 requests"
-        columns={[
-          "Request",
-          "Planned",
-          "Sent",
-          "Replica",
-          "Result",
-          "Queue",
-          "Held back",
-          "Latency",
-        ]}
-        rows={result.requests.slice(0, 12).map((request) => [
-          request.requestId + 1,
-          ms(request.scheduledArrivalMs, 0),
-          ms(request.arrivalMs, 0),
-          request.nodeId ?? "none",
-          <Outcome key="result" good={request.success}>
-            {request.success ? "completed" : words(request.failureReason ?? "failed")}
-          </Outcome>,
-          ms(request.queueDelayMs),
-          ms(request.backpressureDelayMs),
-          ms(request.latencyMs),
-        ])}
-      />
+      <section className="grid gap-2">
+        <h2 className="text-sm font-medium">Requests per replica</h2>
+        <BarList
+          label="Requests per replica"
+          max={peakRouted}
+          items={result.nodeMetrics.map((metric, index) => {
+            const notes = [
+              nodes[index].failures ? "down for a while" : "",
+              nodes[index].serviceTimeMs === settings.serviceTimeMs ? "" : "slow",
+              metric.rejectedRequests > 0 ? `${metric.rejectedRequests} rejected` : "",
+            ].filter(Boolean);
+            return {
+              name: metric.nodeId,
+              value: metric.routedRequests,
+              note: notes.join(", "),
+              text: `${metric.successfulRequests} of ${metric.routedRequests} answered, up to ${metric.peakQueueDepth} waiting`,
+            };
+          })}
+        />
+      </section>
     </Experiment>
   );
 }
 
-function LatencyColumns({ requests }: { requests: readonly RequestResult[] }) {
+/** Requests that were sent while the first server was down. */
+function failureSpan(requests: readonly RequestResult[], nodes: readonly ServerNodeConfig[]) {
+  const down = nodes[0]?.failures?.[0];
+  if (!down) return [];
+  const during = requests.filter(
+    ({ arrivalMs }) => arrivalMs >= down.startMs && arrivalMs < down.endMs,
+  );
+  if (during.length === 0) return [];
+  return [{ from: during[0].requestId, to: during.at(-1)!.requestId, label: "server-1 is down" }];
+}
+
+function LatencyTimeline(props: {
+  requests: readonly RequestResult[];
+  nodes: readonly ServerNodeConfig[];
+  burst: number | undefined;
+}) {
+  const { requests } = props;
   const max = Math.max(1, ...requests.map((request) => request.latencyMs ?? 0));
   const share = (value: number) => `${(value / max) * 100}%`;
+  const spans: Span[] = [
+    ...(props.burst
+      ? [
+          {
+            from: burst.startRequest,
+            to: burst.startRequest + burst.requestCount - 1,
+            label: `Burst, ${props.burst}× faster`,
+          },
+        ]
+      : []),
+    ...failureSpan(requests, props.nodes),
+  ];
+  const slowest = requests.reduce(
+    (found, request, index) =>
+      (request.latencyMs ?? 0) > (requests[found].latencyMs ?? 0) ? index : found,
+    0,
+  );
   return (
-    <figure className="grid gap-2 text-xs text-muted-foreground">
-      <figcaption className="flex justify-between gap-3">
-        <span className="text-sm font-medium text-foreground">Latency of all requests</span>
-        <span className="tabular-nums">highest {max.toFixed(0)} ms</span>
-      </figcaption>
-      <div
-        role="img"
-        aria-label="Latency of all requests"
-        className="flex h-36 items-end gap-px border-y"
-      >
-        {requests.map((request) => (
-          <span
-            key={request.requestId}
-            title={`Request ${request.requestId + 1}: ${
-              request.success ? ms(request.latencyMs) : words(request.failureReason ?? "failed")
-            }`}
-            className="flex h-full min-w-0 flex-1 flex-col justify-end"
-          >
-            {request.success && request.latencyMs !== null ? (
-              <>
-                <span className="bg-warning" style={{ height: share(request.queueDelayMs ?? 0) }} />
-                <span
-                  className="bg-primary"
-                  style={{ height: share(request.latencyMs - (request.queueDelayMs ?? 0)) }}
-                />
-              </>
-            ) : (
-              <span className="h-full bg-destructive/50" />
+    <Timeline
+      label={`Answer time of every request, up to ${max.toFixed(0)} ms`}
+      noun="Request"
+      count={requests.length}
+      spans={spans}
+      tick={(index) => `${(requests[index].arrivalMs / 1000).toFixed(1)} s`}
+      height="h-44"
+      start={slowest}
+      mark={(index) => {
+        const request = requests[index];
+        const queued = request.queueDelayMs ?? 0;
+        // Failed requests hang below the line, so they differ without their colour.
+        return (
+          <>
+            <span className="absolute inset-x-0 top-0 bottom-4 flex flex-col justify-end border-b border-foreground/40">
+              {request.success ? (
+                <>
+                  <span className="bg-warning" style={{ height: share(queued) }} />
+                  <span
+                    className="bg-primary"
+                    style={{ height: share((request.latencyMs ?? 0) - queued) }}
+                  />
+                </>
+              ) : null}
+            </span>
+            {request.success ? null : (
+              <span className="absolute inset-x-0 bottom-0 h-3 bg-destructive" />
             )}
-          </span>
-        ))}
-      </div>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1">
-        {(
-          [
-            ["bg-primary", "network and work"],
-            ["bg-warning", "waiting in the queue"],
-            ["bg-destructive/50", "failed or dropped"],
-          ] as const
-        ).map(([tone, label]) => (
-          <li key={label} className="flex items-center gap-1.5">
-            <span aria-hidden="true" className={`size-2.5 rounded-sm ${tone}`} />
-            {label}
-          </li>
-        ))}
-      </ul>
-    </figure>
+          </>
+        );
+      }}
+      detail={(index) => {
+        const request = requests[index];
+        const sent = `Request ${index + 1}, sent at ${ms(request.arrivalMs, 0)}`;
+        if (!request.success)
+          return `${sent}${request.nodeId ? ` to ${request.nodeId}` : ""}, failed: ${failureTexts[request.failureReason ?? "no-healthy-node"]}.`;
+        return `${sent} to ${request.nodeId}, answered after ${ms(request.latencyMs, 0)}.`;
+      }}
+      legend={
+        <Legend
+          items={[
+            [
+              <span key="mark" aria-hidden="true" className="h-3 w-2 bg-primary" />,
+              "network and work",
+            ],
+            [
+              <span key="mark" aria-hidden="true" className="h-3 w-2 bg-warning" />,
+              "on top: waiting in the queue",
+            ],
+            [
+              <span key="mark" aria-hidden="true" className="h-3 w-2 bg-destructive" />,
+              "below the line: failed",
+            ],
+          ]}
+        />
+      }
+    >
+      {(index) => {
+        const request = requests[index];
+        const node = props.nodes.find(({ id }) => id === request.nodeId);
+        if (!request.success || !node) return null;
+        const queue = request.queueDelayMs ?? 0;
+        const reached = (request.serviceStartMs ?? 0) - queue;
+        const finished = (request.serviceStartMs ?? 0) + node.serviceTimeMs;
+        return (
+          <Phases
+            label="Path of this request"
+            items={[
+              { label: "Network", ms: reached - request.arrivalMs, tone: "primary" },
+              { label: "Queue", ms: queue, tone: "warning" },
+              { label: "Work", ms: node.serviceTimeMs, tone: "primary" },
+              {
+                label: "Network back",
+                ms: (request.completionMs ?? finished) - finished,
+                tone: "primary",
+              },
+            ]}
+          />
+        );
+      }}
+    </Timeline>
   );
 }

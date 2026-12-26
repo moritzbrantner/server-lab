@@ -37,6 +37,7 @@ export function resolveNumericDraft(
 
 export function NumericControl({
   label,
+  hint,
   value,
   min,
   max,
@@ -48,6 +49,8 @@ export function NumericControl({
   onCommit,
 }: {
   label: string;
+  /** What the setting means, in a few words. */
+  hint?: string;
   value: number;
   min: number;
   max: number;
@@ -62,11 +65,16 @@ export function NumericControl({
   // `null` means "not editing": the input shows the authoritative value, so external changes
   // (the slider, dependent bounds, resets) are reflected immediately.
   const [draft, setDraft] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
   const unitId = useId();
+  const hintId = useId();
 
   const commitDraft = (text: string) => {
     const resolution = resolveNumericDraft(text, { min, max, integer }, value);
     setDraft(null);
+    setRefused(
+      resolution.status === "revert" && resolution.reason !== "empty" ? text.trim() : null,
+    );
     if (resolution.status === "commit" && resolution.value !== value) {
       onCommit(resolution.value);
     }
@@ -83,21 +91,26 @@ export function NumericControl({
   };
 
   return (
-    <label className="grid gap-1">
-      <span className="flex items-center justify-between gap-3">
+    <div className="grid gap-1">
+      <label className="flex items-center justify-between gap-3">
         <span className="text-sm">{label}</span>
-        <InputGroup className="w-36 shrink-0">
+        <InputGroup className="w-32 shrink-0 pointer-coarse:h-11">
           <InputGroupInput
             type="number"
-            inputMode="decimal"
+            inputMode={integer ? "numeric" : "decimal"}
+            enterKeyHint="done"
             className="text-right tabular-nums"
             min={min}
             max={max}
             step="any"
             disabled={disabled}
             value={draft ?? String(value)}
-            aria-describedby={unit ? unitId : undefined}
-            onChange={(event) => setDraft(event.currentTarget.value)}
+            aria-describedby={unit ? `${unitId} ${hintId}` : hintId}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => {
+              setRefused(null);
+              setDraft(event.currentTarget.value);
+            }}
             onBlur={(event) => {
               if (draft !== null) {
                 commitDraft(event.currentTarget.value);
@@ -111,11 +124,11 @@ export function NumericControl({
             </InputGroupAddon>
           ) : null}
         </InputGroup>
-      </span>
+      </label>
       {slider ? (
         <input
           type="range"
-          className="h-6 w-full accent-primary"
+          className="h-6 w-full accent-primary pointer-coarse:h-10"
           aria-label={`${label}, coarse`}
           min={min}
           max={max}
@@ -124,10 +137,20 @@ export function NumericControl({
           value={value}
           onChange={(event) => {
             setDraft(null);
+            setRefused(null);
             onCommit(Number(event.currentTarget.value));
           }}
         />
       ) : null}
-    </label>
+      <p
+        id={hintId}
+        aria-live="polite"
+        className={`text-xs ${refused === null ? "text-muted-foreground" : "text-destructive"}`}
+      >
+        {refused === null
+          ? `${hint ? `${hint} ` : ""}${min} to ${max}${unit === "%" ? "%" : ""}`
+          : `${refused} is not ${integer ? "a whole number " : ""}from ${min} to ${max}. Still ${value}.`}
+      </p>
+    </div>
   );
 }
