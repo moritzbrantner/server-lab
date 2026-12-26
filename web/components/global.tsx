@@ -8,7 +8,7 @@ import {
   generateRoomWorkload,
   placeFleet,
 } from "@/lib/fleet-placement";
-import { ms, percent } from "@/lib/format";
+import { ms, percent, plural } from "@/lib/format";
 import {
   type ConnectivityMode,
   type GameplayTopology,
@@ -38,18 +38,21 @@ import {
 } from "@/lib/server-distribution";
 
 import {
-  BarList,
   DataTable,
   Experiment,
+  More,
   Numbers,
   Outcome,
+  Presets,
   Readings,
-  Route,
   SelectControl,
+  SettingGroup,
   SwitchControl,
   useSettings,
 } from "./experiment";
 import { NumericControl } from "./numeric-control";
+import { BarList, Route } from "./pictures";
+import { RegionFlow } from "./region-flow";
 
 const routingPolicies: Record<IngressRoutingPolicy, string> = {
   latency: "Lowest latency",
@@ -63,122 +66,156 @@ const routingFindings: Record<IngressRoutingPolicy, string> = {
   "round-robin": "Every region gets the same number of players, however far away they are.",
 };
 
+const allWork = { "eu-central": true, "us-east": true, "ap-southeast": true };
+const noDelay = { "eu-central": 0, "us-east": 0, "ap-southeast": 0 };
+const ingressInitial = {
+  routingPolicy: "latency" as IngressRoutingPolicy,
+  trafficProfile: "balanced" as TrafficProfile,
+  requestCount: 60,
+  healthyRegions: allWork,
+  addedLatencyMs: noDelay,
+};
+
 export function IngressExperiment() {
-  const [settings, update] = useSettings({
-    routingPolicy: "latency" as IngressRoutingPolicy,
-    trafficProfile: "balanced" as TrafficProfile,
-    requestCount: 60,
-    healthyRegions: { "eu-central": true, "us-east": true, "ap-southeast": true },
-    addedLatencyMs: { "eu-central": 0, "us-east": 0, "ap-southeast": 0 },
-  });
+  const [settings, update] = useSettings(ingressInitial);
   const result = useMemo(() => simulateGlobalIngress(settings), [settings]);
 
   return (
     <Experiment
       path="/global/"
       note="The round trips are fixed example values, not measurements."
+      presets={
+        <Presets
+          initial={ingressInitial}
+          settings={settings}
+          update={update}
+          items={[
+            ["All regions work", { healthyRegions: allWork, addedLatencyMs: noDelay }],
+            [
+              "Frankfurt is slow",
+              { healthyRegions: allWork, addedLatencyMs: { ...noDelay, "eu-central": 200 } },
+            ],
+            [
+              "Frankfurt is off",
+              { healthyRegions: { ...allWork, "eu-central": false }, addedLatencyMs: noDelay },
+            ],
+          ]}
+        />
+      }
+      result={
+        <>
+          <strong className="font-medium">
+            {result.successfulRequests === 0
+              ? "No region works, so nobody can play."
+              : result.crossRegionRequests === 0
+                ? "Every player is answered in the home region."
+                : `${result.crossRegionRequests} of ${result.requests.length} players are sent to another region.`}
+          </strong>{" "}
+          {result.successfulRequests > 0
+            ? `An answer takes ${ms(result.meanRttMs, 0)} on average.${
+                result.healthFailovers > 0
+                  ? ` ${result.healthFailovers} of them were sent away because their region is off.`
+                  : ""
+              }`
+            : null}
+        </>
+      }
       controls={
         <>
-          <SelectControl
-            label="Send players to"
-            value={settings.routingPolicy}
-            options={routingPolicies}
-            onChange={(routingPolicy) => update({ routingPolicy })}
+          <SettingGroup title="Routing">
+            <SelectControl
+              label="Send players to"
+              value={settings.routingPolicy}
+              options={routingPolicies}
+              hints={routingFindings}
+              onChange={(routingPolicy) => update({ routingPolicy })}
+            />
+          </SettingGroup>
+          <SettingGroup title="Regions">
+            {GLOBAL_REGIONS.map((region) => (
+              <div key={region.id} className="grid gap-1">
+                <SwitchControl
+                  label={region.location}
+                  checked={settings.healthyRegions[region.id]}
+                  onChange={(healthy) =>
+                    update({ healthyRegions: { ...settings.healthyRegions, [region.id]: healthy } })
+                  }
+                />
+                <NumericControl
+                  label="Extra delay"
+                  value={settings.addedLatencyMs[region.id]}
+                  min={0}
+                  max={220}
+                  step={10}
+                  unit="ms"
+                  integer
+                  slider
+                  disabled={!settings.healthyRegions[region.id]}
+                  onCommit={(delay) =>
+                    update({ addedLatencyMs: { ...settings.addedLatencyMs, [region.id]: delay } })
+                  }
+                />
+              </div>
+            ))}
+          </SettingGroup>
+          <More title="Players">
+            <SelectControl
+              label="Where they are"
+              value={settings.trafficProfile}
+              options={trafficNames}
+              onChange={(trafficProfile) => update({ trafficProfile })}
+            />
+            <Numbers
+              settings={settings}
+              update={update}
+              fields={[{ key: "requestCount", label: "How many", min: 12, max: 120, step: 6 }]}
+            />
+          </More>
+        </>
+      }
+      details={
+        <>
+          <Readings
+            items={[
+              ["Reached a region", `${result.successfulRequests} of ${result.requests.length}`],
+              ["Mean round trip", ms(result.meanRttMs)],
+              ["95 of 100 are faster than", ms(result.p95RttMs)],
+              ["Sent to another region", result.crossRegionRequests],
+              ["Moved by a failure", result.healthFailovers],
+            ]}
           />
-          <SelectControl
-            label="Players"
-            value={settings.trafficProfile}
-            options={trafficNames}
-            onChange={(trafficProfile) => update({ trafficProfile })}
+          <DataTable
+            title="Round trip from each place"
+            columns={["Player in", ...GLOBAL_REGIONS.map((region) => region.location)]}
+            rows={CLIENT_SITES.map((site) => [
+              siteNames[site.id],
+              ...GLOBAL_REGIONS.map((region) => ms(site.baseRttMs[region.id], 0)),
+            ])}
           />
-          <Numbers
-            settings={settings}
-            update={update}
-            fields={[{ key: "requestCount", label: "Arrivals", min: 12, max: 120, step: 6 }]}
+          <DataTable
+            title="First 18 arrivals"
+            columns={["Arrival", "Player in", "Home region", "Sent to", "Round trip", "Reason"]}
+            rows={result.requests.slice(0, 18).map((request) => [
+              request.index + 1,
+              siteNames[request.clientSite],
+              regionName(request.homeRegion),
+              request.selectedRegion ? regionName(request.selectedRegion) : "none",
+              ms(request.totalRttMs, 0),
+              <Outcome key="reason" good={request.selectedRegion !== null}>
+                {request.selectedRegion === null
+                  ? "no region works"
+                  : request.healthFailover
+                    ? "home region is down"
+                    : request.crossRegion
+                      ? "chosen by the policy"
+                      : "home region"}
+              </Outcome>,
+            ])}
           />
-          {GLOBAL_REGIONS.map((region) => (
-            <fieldset key={region.id} className="grid gap-2 border-t pt-3">
-              <SwitchControl
-                label={region.location}
-                checked={settings.healthyRegions[region.id]}
-                onChange={(healthy) =>
-                  update({ healthyRegions: { ...settings.healthyRegions, [region.id]: healthy } })
-                }
-              />
-              <NumericControl
-                label="Extra delay"
-                value={settings.addedLatencyMs[region.id]}
-                min={0}
-                max={220}
-                step={10}
-                unit="ms"
-                integer
-                slider
-                onCommit={(delay) =>
-                  update({ addedLatencyMs: { ...settings.addedLatencyMs, [region.id]: delay } })
-                }
-              />
-            </fieldset>
-          ))}
         </>
       }
     >
-      <Route
-        label="Entry path"
-        items={[
-          { title: "Players", value: `${settings.requestCount} arrivals` },
-          { title: "Hostname", value: result.hostname },
-          { title: "Send to", value: routingPolicies[settings.routingPolicy] },
-        ]}
-      />
-      <BarList
-        label="Arrivals per region"
-        max={settings.requestCount}
-        items={result.regions.map((region) => ({
-          name: regionName(region.regionId),
-          value: region.routedRequests,
-          note: region.healthy ? undefined : "down",
-          text: `${region.routedRequests} arrivals, mean round trip ${ms(region.meanRttMs)}`,
-        }))}
-      />
-      <p className="text-sm text-muted-foreground">{routingFindings[settings.routingPolicy]}</p>
-      <Readings
-        items={[
-          ["Reached a region", `${result.successfulRequests} of ${result.requests.length}`],
-          ["Mean round trip", ms(result.meanRttMs)],
-          ["95th percentile round trip", ms(result.p95RttMs)],
-          ["Sent to another region", result.crossRegionRequests],
-          ["Moved by a failure", result.healthFailovers],
-        ]}
-      />
-      <DataTable
-        title="Round trip from each place"
-        columns={["Player in", ...GLOBAL_REGIONS.map((region) => region.location)]}
-        rows={CLIENT_SITES.map((site) => [
-          siteNames[site.id],
-          ...GLOBAL_REGIONS.map((region) => ms(site.baseRttMs[region.id], 0)),
-        ])}
-      />
-      <DataTable
-        title="First 18 arrivals"
-        columns={["Arrival", "Player in", "Home region", "Sent to", "Round trip", "Reason"]}
-        rows={result.requests.slice(0, 18).map((request) => [
-          request.index + 1,
-          siteNames[request.clientSite],
-          regionName(request.homeRegion),
-          request.selectedRegion ? regionName(request.selectedRegion) : "none",
-          ms(request.totalRttMs, 0),
-          <Outcome key="reason" good={request.selectedRegion !== null}>
-            {request.selectedRegion === null
-              ? "no region works"
-              : request.healthFailover
-                ? "home region is down"
-                : request.crossRegion
-                  ? "chosen by the policy"
-                  : "home region"}
-          </Outcome>,
-        ])}
-      />
+      <RegionFlow result={result} />
     </Experiment>
   );
 }
@@ -203,14 +240,21 @@ const homeRegions = Object.fromEntries(
   CLIENT_SITES.map((site) => [site.id, site.homeRegion]),
 ) as Record<ClientSiteId, GlobalRegionId>;
 
+const directoryHints: Record<DirectoryState, string> = {
+  fresh: "It names the right region.",
+  stale: "It may name a region that no longer owns the room.",
+  unavailable: "Nobody can ask it.",
+};
+const roomInitial = {
+  creator: "frankfurt" as ClientSiteId,
+  joiner: "singapore" as ClientSiteId,
+  placementPolicy: "creator-nearest" as RoomPlacementPolicy,
+  fixedRegionId: "us-east" as GlobalRegionId,
+  directoryState: "fresh" as DirectoryState,
+};
+
 export function RoomOwnerExperiment() {
-  const [settings, update] = useSettings({
-    creator: "frankfurt" as ClientSiteId,
-    joiner: "singapore" as ClientSiteId,
-    placementPolicy: "creator-nearest" as RoomPlacementPolicy,
-    fixedRegionId: "us-east" as GlobalRegionId,
-    directoryState: "fresh" as DirectoryState,
-  });
+  const [settings, update] = useSettings(roomInitial);
   const result = useMemo(
     () =>
       simulateRoomAuthority({
@@ -228,43 +272,121 @@ export function RoomOwnerExperiment() {
     [settings],
   );
   const owner = result.placement.regionId;
+  const ways = result.converged ? (result.clients[1]?.pathCosts ?? []) : [];
+  const slowestWay = Math.max(1, ...ways.map((way) => way.totalLatencyMs));
+  const fastest = ways.toSorted((one, other) => one.totalLatencyMs - other.totalLatencyMs)[0];
 
   return (
     <Experiment
       path="/global/rooms/"
       note="A room lives in exactly one region and its state is not copied to others. If the directory is out of date or unreachable, joining stops, because a guess could create a second owner. All times are example values."
+      presets={
+        <Presets
+          initial={roomInitial}
+          settings={settings}
+          update={update}
+          items={[
+            ["Directory works", { directoryState: "fresh" }],
+            ["Directory unreachable", { directoryState: "unavailable" }],
+          ]}
+        />
+      }
+      result={
+        <>
+          <strong className="font-medium">
+            {result.converged
+              ? "Both players find the same room."
+              : "Joining stops before anyone guesses the owner."}
+          </strong>{" "}
+          {result.converged
+            ? `It lives in ${regionName(owner)}.${
+                fastest
+                  ? ` The second player joins fastest this way: ${joinPaths[fastest.path].toLowerCase()}, ${ms(fastest.totalLatencyMs, 0)}.`
+                  : ""
+              }`
+            : settings.directoryState === "stale"
+              ? "The directory may name the wrong region. Two owners would be two different games."
+              : "The room exists, but nobody can tell the second player where."}
+        </>
+      }
       controls={
         <>
-          <SelectControl
-            label="Room creator in"
-            value={settings.creator}
-            options={siteNames}
-            onChange={(creator) => update({ creator })}
+          <SettingGroup title="Players">
+            <SelectControl
+              label="Room creator in"
+              value={settings.creator}
+              options={siteNames}
+              onChange={(creator) => update({ creator })}
+            />
+            <SelectControl
+              label="Second player in"
+              value={settings.joiner}
+              options={siteNames}
+              onChange={(joiner) => update({ joiner })}
+            />
+          </SettingGroup>
+          <SettingGroup title="Room">
+            <SelectControl
+              label="Place the room"
+              value={settings.placementPolicy}
+              options={roomPolicies}
+              onChange={(placementPolicy) => update({ placementPolicy })}
+            />
+            {settings.placementPolicy === "fixed-region" ? (
+              <SelectControl
+                label="Fixed region"
+                value={settings.fixedRegionId}
+                options={regionNames}
+                onChange={(fixedRegionId) => update({ fixedRegionId })}
+              />
+            ) : null}
+            <SelectControl
+              label="Room directory"
+              value={settings.directoryState}
+              options={directoryStates}
+              hints={directoryHints}
+              onChange={(directoryState) => update({ directoryState })}
+            />
+          </SettingGroup>
+        </>
+      }
+      details={
+        <>
+          <DataTable
+            title="Steps of each way to join"
+            columns={["Way", "Time", "Round trips to the player", "Region hops", "Steps"]}
+            rows={(result.clients[1]?.pathCosts ?? []).map((path) => [
+              joinPaths[path.path],
+              ms(path.totalLatencyMs, 0),
+              path.clientFacingRoundTrips,
+              path.interRegionHops,
+              <span key="steps" className="whitespace-normal">
+                {path.steps.map((step) => `${step.label} ${ms(step.latencyMs, 0)}`).join(", ")}
+              </span>,
+            ])}
           />
-          <SelectControl
-            label="Second player in"
-            value={settings.joiner}
-            options={siteNames}
-            onChange={(joiner) => update({ joiner })}
+          <DataTable
+            title="Score of each region, the lowest wins"
+            columns={["Region", "Score", "Owner"]}
+            rows={result.placement.scores.map((score) => [
+              regionName(score.regionId),
+              Number.isFinite(score.scoreMs) ? ms(score.scoreMs) : "not allowed",
+              score.regionId === owner ? "yes" : "no",
+            ])}
           />
-          <SelectControl
-            label="Place the room"
-            value={settings.placementPolicy}
-            options={roomPolicies}
-            onChange={(placementPolicy) => update({ placementPolicy })}
-          />
-          <SelectControl
-            label="Fixed region"
-            value={settings.fixedRegionId}
-            options={regionNames}
-            disabled={settings.placementPolicy !== "fixed-region"}
-            onChange={(fixedRegionId) => update({ fixedRegionId })}
-          />
-          <SelectControl
-            label="Room directory"
-            value={settings.directoryState}
-            options={directoryStates}
-            onChange={(directoryState) => update({ directoryState })}
+          <DataTable
+            title="What each player finds"
+            columns={["Player in", "Enters in", "Directory", "Room owner"]}
+            rows={result.clients.map((client) => [
+              siteNames[client.siteId],
+              regionName(client.ingressRegionId),
+              client.directory.state,
+              <Outcome key="owner" good={client.resolvedOwnerRegionId !== null}>
+                {client.resolvedOwnerRegionId
+                  ? regionName(client.resolvedOwnerRegionId)
+                  : "blocked"}
+              </Outcome>,
+            ])}
           />
         </>
       }
@@ -289,46 +411,20 @@ export function RoomOwnerExperiment() {
           },
         ]}
       />
-      <p role="status" className="text-sm">
-        {result.converged
-          ? "Both players find the same room."
-          : "Joining stops before anyone guesses the owner."}{" "}
-        <span className="text-muted-foreground">{result.clients[0]?.directory.reason}</span>
-      </p>
-      <DataTable
-        title="Ways for the second player to join"
-        columns={["Way", "Time", "Round trips to the player", "Region hops", "Steps"]}
-        rows={(result.clients[1]?.pathCosts ?? []).map((path) => [
-          joinPaths[path.path],
-          ms(path.totalLatencyMs, 0),
-          path.clientFacingRoundTrips,
-          path.interRegionHops,
-          <span key="steps" className="whitespace-normal">
-            {path.steps.map((step) => `${step.label} ${ms(step.latencyMs, 0)}`).join(", ")}
-          </span>,
-        ])}
-      />
-      <DataTable
-        title="Score of each region"
-        columns={["Region", "Score", "Owner"]}
-        rows={result.placement.scores.map((score) => [
-          regionName(score.regionId),
-          Number.isFinite(score.scoreMs) ? ms(score.scoreMs) : "not allowed",
-          score.regionId === owner ? "yes" : "no",
-        ])}
-      />
-      <DataTable
-        title="What each player finds"
-        columns={["Player in", "Enters in", "Directory", "Room owner"]}
-        rows={result.clients.map((client) => [
-          siteNames[client.siteId],
-          regionName(client.ingressRegionId),
-          client.directory.state,
-          <Outcome key="owner" good={client.resolvedOwnerRegionId !== null}>
-            {client.resolvedOwnerRegionId ? regionName(client.resolvedOwnerRegionId) : "blocked"}
-          </Outcome>,
-        ])}
-      />
+      {ways.length > 0 ? (
+        <section className="grid gap-3">
+          <h2 className="text-sm font-medium">Three ways for the second player to join</h2>
+          <BarList
+            label="Three ways for the second player to join"
+            max={slowestWay}
+            items={ways.map((way) => ({
+              name: joinPaths[way.path],
+              value: way.totalLatencyMs,
+              text: ms(way.totalLatencyMs, 0),
+            }))}
+          />
+        </section>
+      ) : null}
     </Experiment>
   );
 }
@@ -343,14 +439,21 @@ const connectivityModes: Record<ConnectivityMode, string> = {
   "turn-fallback": "Direct fails, use a TURN relay",
 };
 
+const connectivityHints: Record<ConnectivityMode, string> = {
+  direct: "Players send game data straight to each other.",
+  "turn-fallback":
+    "A TURN relay is a server that passes the game data on when players cannot reach each other.",
+};
+const latencyInitial = {
+  signalingRegionId: "eu-central" as GlobalRegionId,
+  topology: "full-mesh" as GameplayTopology,
+  hostSiteId: "frankfurt" as ClientSiteId,
+  connectivityMode: "direct" as ConnectivityMode,
+  turnRegionId: "eu-central" as GlobalRegionId,
+};
+
 export function GameLatencyExperiment() {
-  const [settings, update] = useSettings({
-    signalingRegionId: "eu-central" as GlobalRegionId,
-    topology: "full-mesh" as GameplayTopology,
-    hostSiteId: "frankfurt" as ClientSiteId,
-    connectivityMode: "direct" as ConnectivityMode,
-    turnRegionId: "eu-central" as GlobalRegionId,
-  });
+  const [settings, update] = useSettings(latencyInitial);
   const { result, comparison } = useMemo(() => {
     const { signalingRegionId, ...paths } = settings;
     return {
@@ -363,85 +466,124 @@ export function GameLatencyExperiment() {
     <Experiment
       path="/global/latency/"
       note="Signaling only helps the players find each other. The game data then flows between them, unless a relay is needed. All times are example values, without packet loss, congestion or the time to get relay credentials."
+      presets={<Presets initial={latencyInitial} settings={settings} update={update} />}
+      result={
+        <>
+          <strong className="font-medium">
+            With signaling in {regionName(settings.signalingRegionId)}, connecting takes{" "}
+            {ms(result.totalSetupLatencyMs, 0)}.
+          </strong>{" "}
+          In the game, a message and its answer then take {ms(result.meanGameplayRttMs, 0)} on
+          average, wherever the signaling server is.
+        </>
+      }
       controls={
         <>
-          <SelectControl
-            label="Signaling region"
-            value={settings.signalingRegionId}
-            options={regionNames}
-            onChange={(signalingRegionId) => update({ signalingRegionId })}
+          <SettingGroup title="Connecting">
+            <SelectControl
+              label="Signaling region"
+              value={settings.signalingRegionId}
+              options={regionNames}
+              onChange={(signalingRegionId) => update({ signalingRegionId })}
+            />
+          </SettingGroup>
+          <SettingGroup title="Playing">
+            <SelectControl
+              label="Connection"
+              value={settings.connectivityMode}
+              options={connectivityModes}
+              hints={connectivityHints}
+              onChange={(connectivityMode) => update({ connectivityMode })}
+            />
+            {settings.connectivityMode === "turn-fallback" ? (
+              <SelectControl
+                label="Relay region"
+                value={settings.turnRegionId}
+                options={regionNames}
+                onChange={(turnRegionId) => update({ turnRegionId })}
+              />
+            ) : null}
+            <SelectControl
+              label="Game connections"
+              value={settings.topology}
+              options={topologies}
+              onChange={(topology) => update({ topology })}
+            />
+            {settings.topology === "host-spoke" ? (
+              <SelectControl
+                label="Host"
+                value={settings.hostSiteId}
+                options={siteNames}
+                onChange={(hostSiteId) => update({ hostSiteId })}
+              />
+            ) : null}
+          </SettingGroup>
+        </>
+      }
+      details={
+        <>
+          <DataTable
+            title="Move only the signaling region"
+            columns={[
+              "Signaling in",
+              "Time to connect",
+              "Mean game round trip",
+              "Worst game round trip",
+            ]}
+            rows={comparison.map((entry) => [
+              regionName(entry.signalingRegionId),
+              ms(entry.setupLatencyMs, 0),
+              ms(entry.meanGameplayRttMs),
+              ms(entry.worstGameplayRttMs, 0),
+            ])}
           />
-          <SelectControl
-            label="Game connections"
-            value={settings.topology}
-            options={topologies}
-            onChange={(topology) => update({ topology })}
+          <DataTable
+            title={`Phases of connecting, ${ms(result.totalSetupLatencyMs, 0)} together`}
+            columns={["Phase", "Time", "What happens"]}
+            rows={result.phases.map((phase) => [
+              phase.label,
+              ms(phase.latencyMs, 0),
+              <span key="explanation" className="block min-w-64 whitespace-normal">
+                {phase.explanation}
+              </span>,
+            ])}
           />
-          <SelectControl
-            label="Host"
-            value={settings.hostSiteId}
-            options={siteNames}
-            disabled={settings.topology !== "host-spoke"}
-            onChange={(hostSiteId) => update({ hostSiteId })}
-          />
-          <SelectControl
-            label="Connection"
-            value={settings.connectivityMode}
-            options={connectivityModes}
-            onChange={(connectivityMode) => update({ connectivityMode })}
-          />
-          <SelectControl
-            label="Relay region"
-            value={settings.turnRegionId}
-            options={regionNames}
-            disabled={settings.connectivityMode !== "turn-fallback"}
-            onChange={(turnRegionId) => update({ turnRegionId })}
+          <DataTable
+            title="Game connections"
+            columns={["Player in", "Player in ", "Path", "Round trip"]}
+            rows={result.gameplayEdges.map((edge) => [
+              siteNames[edge.leftSiteId],
+              siteNames[edge.rightSiteId],
+              edge.viaRegionId ? `relay in ${regionName(edge.viaRegionId)}` : "direct",
+              ms(edge.rttMs, 0),
+            ])}
           />
         </>
       }
     >
-      <DataTable
-        title="Move only the signaling region"
-        columns={[
-          "Signaling in",
-          "Time to connect",
-          "Mean game round trip",
-          "Worst game round trip",
-        ]}
-        rows={comparison.map((entry) => [
-          entry.signalingRegionId === settings.signalingRegionId ? (
-            <strong key="region" className="font-medium">
-              {regionName(entry.signalingRegionId)}, selected
-            </strong>
-          ) : (
-            regionName(entry.signalingRegionId)
-          ),
-          ms(entry.setupLatencyMs, 0),
-          ms(entry.meanGameplayRttMs),
-          ms(entry.worstGameplayRttMs, 0),
-        ])}
-      />
-      <DataTable
-        title={`Connecting takes ${ms(result.totalSetupLatencyMs, 0)}`}
-        columns={["Phase", "Time", "What happens"]}
-        rows={result.phases.map((phase) => [
-          phase.label,
-          ms(phase.latencyMs, 0),
-          <span key="explanation" className="whitespace-normal">
-            {phase.explanation}
-          </span>,
-        ])}
-      />
-      <DataTable
-        title="Game connections"
-        columns={["Player in", "Player in ", "Path", "Round trip"]}
-        rows={result.gameplayEdges.map((edge) => [
-          siteNames[edge.leftSiteId],
-          siteNames[edge.rightSiteId],
-          edge.viaRegionId ? `relay in ${regionName(edge.viaRegionId)}` : "direct",
-          ms(edge.rttMs, 0),
-        ])}
-      />
+      {(
+        [
+          ["Time to connect", "setupLatencyMs"],
+          ["Mean round trip in the game", "meanGameplayRttMs"],
+        ] as const
+      ).map(([title, key]) => (
+        <section key={key} className="grid gap-3">
+          <h2 className="text-sm font-medium">{title}, by signaling region</h2>
+          <BarList
+            label={title}
+            max={Math.max(...comparison.map((entry) => entry.setupLatencyMs))}
+            items={comparison.map((entry) => {
+              const selected = entry.signalingRegionId === settings.signalingRegionId;
+              return {
+                name: `${regionName(entry.signalingRegionId)}${selected ? ", selected" : ""}`,
+                value: entry[key],
+                text: ms(entry[key], 0),
+                tone: selected ? "primary" : "muted",
+              };
+            })}
+          />
+        </section>
+      ))}
     </Experiment>
   );
 }
@@ -459,14 +601,46 @@ function moveKind(before: string | null, after: string | null, forced: boolean) 
   return forced ? "has to move" : "moves although its place still works";
 }
 
+const rendezvousHint =
+  "Every room scores every place by a hash and takes the best one. A lost place hardly touches the others.";
+const twoPicksHint = "Draws two places at random and takes the emptier one.";
+const fleetHints: Record<FleetPlacementPolicy, string> = {
+  "min-average-rtt": "Fast for the players of a room on average.",
+  "min-worst-rtt": "Fast for the player who is farthest away.",
+  "load-aware": "Prefers near regions, but avoids full ones.",
+  rendezvous: rendezvousHint,
+  "power-of-two": twoPicksHint,
+};
+
+/** The cost of a failure in words. */
+function moves(comparison: {
+  forcedMoves: number;
+  extraMoves: number;
+  rejectedAfterFailure: number;
+}) {
+  const { forcedMoves, extraMoves, rejectedAfterFailure } = comparison;
+  return `${
+    extraMoves > 0
+      ? `Another ${plural(extraMoves, "room")} moved without need, because the policy placed them anew.`
+      : "No other room moved."
+  } ${
+    rejectedAfterFailure > 0
+      ? `${plural(rejectedAfterFailure, "room")} ${rejectedAfterFailure === 1 ? "has" : "have"} no place after the failure.`
+      : forcedMoves > 0
+        ? "All of them found a place."
+        : ""
+  }`;
+}
+const fleetInitial = {
+  policy: "load-aware" as FleetPlacementPolicy,
+  trafficProfile: "balanced" as TrafficProfile,
+  roomCount: 60,
+  capacityUnits: 100,
+  failedRegionId: "us-east" as GlobalRegionId,
+};
+
 export function FleetPlacementExperiment() {
-  const [settings, update] = useSettings({
-    policy: "load-aware" as FleetPlacementPolicy,
-    trafficProfile: "balanced" as TrafficProfile,
-    roomCount: 60,
-    capacityUnits: 100,
-    failedRegionId: "us-east" as GlobalRegionId,
-  });
+  const [settings, update] = useSettings(fleetInitial);
   const comparison = useMemo(
     () =>
       compareRegionFailure(
@@ -488,51 +662,102 @@ export function FleetPlacementExperiment() {
     <Experiment
       path="/global/placement/"
       note="A region never takes more than its capacity. A room without a place is rejected. The comparison places all rooms again without the failed region, so some policies also move rooms that could have stayed. Round trips are example values."
+      presets={<Presets initial={fleetInitial} settings={settings} update={update} />}
+      result={
+        <>
+          <strong className="font-medium">
+            {regionName(settings.failedRegionId)} fails, and its{" "}
+            {plural(comparison.forcedMoves, "room")} had to move.
+          </strong>{" "}
+          {moves(comparison)}
+        </>
+      }
       controls={
         <>
-          <SelectControl
-            label="Place rooms by"
-            value={settings.policy}
-            options={fleetPolicies}
-            onChange={(policy) => update({ policy })}
-          />
-          <SelectControl
-            label="Players"
-            value={settings.trafficProfile}
-            options={trafficNames}
-            onChange={(trafficProfile) => update({ trafficProfile })}
-          />
-          <Numbers
-            settings={settings}
-            update={update}
-            fields={[
-              { key: "roomCount", label: "Rooms", min: 12, max: 120, step: 12 },
-              {
-                key: "capacityUnits",
-                label: "Capacity per region",
-                min: 40,
-                max: 180,
-                step: 10,
-                unit: "units",
-              },
+          <SettingGroup title="Placement">
+            <SelectControl
+              label="Place rooms by"
+              value={settings.policy}
+              options={fleetPolicies}
+              hints={fleetHints}
+              onChange={(policy) => update({ policy })}
+            />
+            <Numbers
+              settings={settings}
+              update={update}
+              fields={[
+                {
+                  key: "capacityUnits",
+                  label: "Capacity per region",
+                  hint: "A room needs one to five units.",
+                  min: 40,
+                  max: 180,
+                  step: 10,
+                  unit: "units",
+                },
+              ]}
+            />
+          </SettingGroup>
+          <SettingGroup title="Failure">
+            <SelectControl
+              label="Region that fails"
+              value={settings.failedRegionId}
+              options={regionNames}
+              onChange={(failedRegionId) => update({ failedRegionId })}
+            />
+          </SettingGroup>
+          <SettingGroup title="Traffic">
+            <Numbers
+              settings={settings}
+              update={update}
+              fields={[{ key: "roomCount", label: "Rooms", min: 12, max: 120, step: 12 }]}
+            />
+            <SelectControl
+              label="Players"
+              value={settings.trafficProfile}
+              options={trafficNames}
+              onChange={(trafficProfile) => update({ trafficProfile })}
+            />
+          </SettingGroup>
+        </>
+      }
+      details={
+        <>
+          <Readings
+            items={[
+              ["Had to move", comparison.forcedMoves],
+              ["Moved without need", comparison.extraMoves],
+              ["Without a place after the failure", comparison.rejectedAfterFailure],
             ]}
           />
-          <SelectControl
-            label="Region that fails"
-            value={settings.failedRegionId}
-            options={regionNames}
-            onChange={(failedRegionId) => update({ failedRegionId })}
+          <DataTable
+            title="Before and after"
+            columns={["Regions", "Rooms placed", "Rejected", "Mean round trip", "Worst round trip"]}
+            rows={[baseline, failure].map((placement, index) => [
+              index === 0 ? "All work" : `Without ${regionName(settings.failedRegionId)}`,
+              placement.assignedRooms,
+              placement.rejectedRooms,
+              ms(placement.meanPlayerRttMs),
+              ms(placement.worstPlayerRttMs),
+            ])}
+          />
+          <DataTable
+            title="First 18 rooms"
+            columns={["Room", "Units", "Before", "After", "Change"]}
+            rows={baseline.rooms.slice(0, 18).map((room) => {
+              const next = after.get(room.roomId)?.regionId ?? null;
+              return [
+                room.roomId,
+                room.demandUnits,
+                room.regionId ? regionName(room.regionId) : "rejected",
+                next ? regionName(next) : "rejected",
+                moveKind(room.regionId, next, room.regionId === settings.failedRegionId),
+              ];
+            })}
           />
         </>
       }
     >
-      <Readings
-        items={[
-          ["Had to move", comparison.forcedMoves],
-          ["Moved without need", comparison.extraMoves],
-          ["Without a place after the failure", comparison.rejectedAfterFailure],
-        ]}
-      />
       <div className="grid gap-6 sm:grid-cols-2">
         {[baseline, failure].map((placement, index) => (
           <section key={index} className="grid content-start gap-3">
@@ -552,31 +777,6 @@ export function FleetPlacementExperiment() {
           </section>
         ))}
       </div>
-      <DataTable
-        title="Before and after"
-        columns={["Regions", "Rooms placed", "Rejected", "Mean round trip", "Worst round trip"]}
-        rows={[baseline, failure].map((placement, index) => [
-          index === 0 ? "All work" : `Without ${regionName(settings.failedRegionId)}`,
-          placement.assignedRooms,
-          placement.rejectedRooms,
-          ms(placement.meanPlayerRttMs),
-          ms(placement.worstPlayerRttMs),
-        ])}
-      />
-      <DataTable
-        title="First 18 rooms"
-        columns={["Room", "Units", "Before", "After", "Change"]}
-        rows={baseline.rooms.slice(0, 18).map((room) => {
-          const next = after.get(room.roomId)?.regionId ?? null;
-          return [
-            room.roomId,
-            room.demandUnits,
-            room.regionId ? regionName(room.regionId) : "rejected",
-            next ? regionName(next) : "rejected",
-            moveKind(room.regionId, next, room.regionId === settings.failedRegionId),
-          ];
-        })}
-      />
     </Experiment>
   );
 }
@@ -603,12 +803,20 @@ const regionalRooms = placeFleet(
 const processName = (processId: string) =>
   `host ${processId.slice(-4, -3)}, process ${processId.slice(-1)}`;
 
+const serverHints: Record<ServerDistributionPolicy, string> = {
+  "round-robin": "Takes the processes in turn.",
+  "least-loaded": "Takes the emptiest process, so one failure changes most later choices.",
+  rendezvous: rendezvousHint,
+  "power-of-two": twoPicksHint,
+};
+const serverInitial = {
+  policy: "rendezvous" as ServerDistributionPolicy,
+  capacityUnits: 60,
+  failedHostId: "eu-central-host-a",
+};
+
 export function ServerDistributionExperiment() {
-  const [settings, update] = useSettings({
-    policy: "rendezvous" as ServerDistributionPolicy,
-    capacityUnits: 60,
-    failedHostId: "eu-central-host-a",
-  });
+  const [settings, update] = useSettings(serverInitial);
   const comparison = useMemo(
     () =>
       compareHostFailure(
@@ -626,45 +834,79 @@ export function ServerDistributionExperiment() {
     <Experiment
       path="/global/servers/"
       note={`${regionalRooms.length} rooms already have a region and stay in it, even when its servers are full. A host fails as a whole, with both of its processes.`}
+      presets={<Presets initial={serverInitial} settings={settings} update={update} />}
+      result={
+        <>
+          <strong className="font-medium">
+            One host in {hosts[settings.failedHostId].split(",")[0]} fails, and its{" "}
+            {plural(comparison.forcedMoves, "room")} had to move.
+          </strong>{" "}
+          {moves(comparison)}
+        </>
+      }
       controls={
         <>
-          <SelectControl
-            label="Place rooms by"
-            value={settings.policy}
-            options={serverPolicies}
-            onChange={(policy) => update({ policy })}
-          />
-          <Numbers
-            settings={settings}
-            update={update}
-            fields={[
-              {
-                key: "capacityUnits",
-                label: "Capacity per process",
-                min: 20,
-                max: 100,
-                step: 10,
-                unit: "units",
-              },
+          <SettingGroup title="Placement">
+            <SelectControl
+              label="Place rooms by"
+              value={settings.policy}
+              options={serverPolicies}
+              hints={serverHints}
+              onChange={(policy) => update({ policy })}
+            />
+            <Numbers
+              settings={settings}
+              update={update}
+              fields={[
+                {
+                  key: "capacityUnits",
+                  label: "Capacity per process",
+                  hint: "A room needs one to five units.",
+                  min: 20,
+                  max: 100,
+                  step: 10,
+                  unit: "units",
+                },
+              ]}
+            />
+          </SettingGroup>
+          <SettingGroup title="Failure">
+            <SelectControl
+              label="Host that fails"
+              value={settings.failedHostId}
+              options={hosts}
+              onChange={(failedHostId) => update({ failedHostId })}
+            />
+          </SettingGroup>
+        </>
+      }
+      details={
+        <>
+          <Readings
+            items={[
+              ["Had to move", comparison.forcedMoves],
+              ["Moved without need", comparison.extraMoves],
+              ["Without a place after the failure", comparison.rejectedAfterFailure],
+              ["Stayed", comparison.unchangedRooms],
             ]}
           />
-          <SelectControl
-            label="Host that fails"
-            value={settings.failedHostId}
-            options={hosts}
-            onChange={(failedHostId) => update({ failedHostId })}
+          <DataTable
+            title="First 20 rooms"
+            columns={["Room", "Region", "Before", "After", "Change"]}
+            rows={baseline.assignments.slice(0, 20).map((assignment) => {
+              const next = after.get(assignment.roomId)?.processId ?? null;
+              return [
+                assignment.roomId,
+                regionName(assignment.regionId),
+                assignment.processId ? processName(assignment.processId) : "rejected",
+                next ? processName(next) : "rejected",
+                moveKind(assignment.processId, next, assignment.hostId === settings.failedHostId),
+              ];
+            })}
           />
         </>
       }
     >
-      <Readings
-        items={[
-          ["Had to move", comparison.forcedMoves],
-          ["Moved without need", comparison.extraMoves],
-          ["Without a place after the failure", comparison.rejectedAfterFailure],
-          ["Stayed", comparison.unchangedRooms],
-        ]}
-      />
       <div className="grid gap-6 sm:grid-cols-2">
         {[baseline, failure].map((distribution, index) => (
           <section key={index} className="grid content-start gap-4">
@@ -691,20 +933,6 @@ export function ServerDistributionExperiment() {
           </section>
         ))}
       </div>
-      <DataTable
-        title="First 20 rooms"
-        columns={["Room", "Region", "Before", "After", "Change"]}
-        rows={baseline.assignments.slice(0, 20).map((assignment) => {
-          const next = after.get(assignment.roomId)?.processId ?? null;
-          return [
-            assignment.roomId,
-            regionName(assignment.regionId),
-            assignment.processId ? processName(assignment.processId) : "rejected",
-            next ? processName(next) : "rejected",
-            moveKind(assignment.processId, next, assignment.hostId === settings.failedHostId),
-          ];
-        })}
-      />
     </Experiment>
   );
 }

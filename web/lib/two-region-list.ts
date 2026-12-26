@@ -4,7 +4,11 @@ let ready: Promise<unknown> | undefined;
 
 /** Loads the Rust module once. It decides which writes are accepted and how they merge. */
 export function loadTwoRegionList() {
-  ready ??= init();
+  ready ??= init().catch((cause: unknown) => {
+    // A later call may try again.
+    ready = undefined;
+    throw cause;
+  });
   return ready;
 }
 

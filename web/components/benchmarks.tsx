@@ -4,8 +4,6 @@ import { ChartLines } from "@moritzbrantner/charts/plain";
 import { Table, type TableColumnDef } from "@moritzbrantner/tables/table";
 import { Button } from "@moritzbrantner/ui/components/stable/button";
 import {
-  PageDescription,
-  PageTitle,
   Surface,
   SurfaceContent,
   SurfaceDescription,
@@ -15,8 +13,9 @@ import {
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
-import { committedRows, countDifferences, findWorkload } from "../lib/benchmarks";
+import { committedRows, conclusion, countDifferences, findWorkload } from "../lib/benchmarks";
 import { type Quantity, type Row, type Workload, runWorkload, workloads } from "../lib/workloads";
+import { PageHeading } from "./experiment";
 
 const number = new Intl.NumberFormat("en");
 
@@ -32,13 +31,10 @@ const count = (
   cell: ({ value }) => number.format(Number(value)),
 });
 
-export function Benchmarks(props: { title: string; summary: string; source: string }) {
+export function Benchmarks(props: { source: string }) {
   return (
     <article className="grid gap-4">
-      <header className="grid gap-1">
-        <PageTitle>{props.title}</PageTitle>
-        <PageDescription>{props.summary}</PageDescription>
-      </header>
+      <PageHeading path="/benchmarks/" />
       <Suspense fallback={<Results workload={workloads[0]} />}>
         <LinkedResults />
       </Suspense>
@@ -64,6 +60,7 @@ function show(workload: Workload) {
 }
 
 function Results({ workload }: { workload: Workload }) {
+  const [answer, comparison] = conclusion(workload);
   const quantities = [workload.useful, ...workload.induced];
   // In some workloads the useful work is the size itself, which needs no chart or second column.
   const sizeIsUseful = workload.useful.label === workload.size.label;
@@ -94,7 +91,12 @@ function Results({ workload }: { workload: Workload }) {
           </Button>
         ))}
       </div>
-      <p className="max-w-3xl">{workload.description}</p>
+      <div className="grid max-w-3xl gap-1 leading-7">
+        <p className="text-muted-foreground">{workload.description}</p>
+        <p className="text-pretty">
+          <strong className="font-semibold">{answer}</strong> {comparison}
+        </p>
+      </div>
       <div className="grid gap-4 lg:grid-cols-2">
         {(sizeIsUseful ? workload.induced : quantities).map((quantity) => (
           <Surface

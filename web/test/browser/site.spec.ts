@@ -31,6 +31,7 @@ for (const { path, title } of [
   test(`${path} opens and fits the screen`, async ({ page }) => {
     await open(page, path);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await expect(page).toHaveTitle(`${title} · Server Lab`);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
@@ -50,9 +51,70 @@ test("a saturated service drops requests and a steady one does not", async ({ pa
 
 test("settings that depend on a switch appear with it", async ({ page }) => {
   await open(page, "/");
+  await page.getByRole("button", { name: "Steady" }).click();
   await expect(page.getByRole("spinbutton", { name: "Burst rate" })).toHaveCount(0);
   await page.getByRole("switch", { name: "Burst in the middle" }).click();
-  await expect(page.getByRole("spinbutton", { name: "Burst rate" })).toHaveValue("4");
+  await expect(page.getByRole("spinbutton", { name: "Burst rate" })).toHaveValue("5");
+});
+
+test("the result is a sentence that follows the settings", async ({ page }) => {
+  await open(page, "/");
+  const result = page.getByRole("status");
+  await expect(result).toContainText("9 of 120 requests were rejected.");
+  await page.getByRole("button", { name: "Steady" }).click();
+  await expect(result).toContainText("All 120 requests were answered.");
+});
+
+test("an example is marked until a setting changes, and reset returns to the start", async ({
+  page,
+}) => {
+  await open(page, "/");
+  const pressed = page.getByRole("group", { name: "Examples" }).locator('[aria-pressed="true"]');
+  const reset = page.getByRole("button", { name: "Reset" });
+  await expect(pressed).toHaveText("Burst");
+  await expect(reset).toBeDisabled();
+  await page.getByRole("button", { name: "Saturated" }).click();
+  await expect(pressed).toHaveText("Saturated");
+  await page.getByRole("spinbutton", { name: "Replicas" }).fill("4");
+  await page.keyboard.press("Enter");
+  await expect(pressed).toHaveCount(0);
+  await expect(page.getByText("Saturated, with your changes")).toBeVisible();
+  await reset.click();
+  await expect(pressed).toHaveText("Burst");
+});
+
+test("a number out of range is refused with a reason", async ({ page }) => {
+  await open(page, "/");
+  const replicas = page.getByRole("spinbutton", { name: "Replicas" });
+  await replicas.fill("9");
+  await page.keyboard.press("Enter");
+  await expect(replicas).toHaveValue("2");
+  await expect(page.getByText("9 is not a whole number from 1 to 6. Still 2.")).toBeVisible();
+});
+
+test("one request can be picked and followed", async ({ page }) => {
+  await open(page, "/");
+  const picker = page.getByRole("slider", { name: "Request to look at" });
+  await picker.press("Home");
+  await expect(picker).toHaveAttribute("aria-valuetext", /^Request 1, sent at 0 ms/);
+  await expect(page.getByRole("list", { name: "Path of this request" })).toContainText("Queue");
+  await page.getByRole("button", { name: "Next request" }).click();
+  await expect(picker).toHaveAttribute("aria-valuetext", /^Request 2,/);
+  const chart = page.getByRole("img", { name: /^Answer time of every request/ });
+  await chart.click({ position: { x: 1, y: 40 } });
+  await expect(picker).toHaveAttribute("aria-valuetext", /^Request 1,/);
+});
+
+test("the next links lead through every page", async ({ page }) => {
+  await open(page, "/");
+  const steps = page.getByRole("navigation", { name: "Previous and next page" });
+  for (const { title } of pages.slice(1)) {
+    await steps.getByRole("link", { name: /^Next/ }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+  }
+  await steps.getByRole("link", { name: /^Next/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What each choice costs");
+  await expect(steps.getByRole("link", { name: /^Next/ })).toHaveCount(0);
 });
 
 test("a failed region sends its players elsewhere", async ({ page }) => {
@@ -71,6 +133,7 @@ test("an unreachable directory blocks joining", async ({ page }) => {
 
 test("the signaling region changes the setup but not the game", async ({ page }) => {
   await open(page, "/global/latency/");
+  await page.getByText("All numbers").click();
   const rows = page
     .getByRole("table", { name: "Move only the signaling region" })
     .locator("tbody tr");
@@ -146,6 +209,17 @@ test("the two-writer page waits for its module before it takes edits", async ({ 
   await expect(link).toBeEnabled();
 });
 
+test("the two-writer page says that its module failed and loads it again", async ({ page }) => {
+  await page.route("**/*.wasm", (route) => route.abort());
+  await open(page, "/replication/two-writers/");
+  await expect(page.getByRole("status")).toContainText("The list could not be loaded.");
+  await page.unroute("**/*.wasm");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("status")).toContainText("Both regions show the same list.");
+  // The browser reports the aborted download.
+  problems = problems.filter((problem) => !problem.includes("ERR_FAILED"));
+});
+
 test("with one leader, the cut-off region cannot edit", async ({ page }) => {
   await open(page, "/replication/two-writers/");
   await expect(page.getByLabel("Who accepts edits")).toBeEnabled();
@@ -160,6 +234,7 @@ test("with one leader, the cut-off region cannot edit", async ({ page }) => {
 
 test("retries add load", async ({ page }) => {
   await open(page, "/recovery/");
+  await page.getByText("All numbers").click();
   const load = async () => Number(await reading(page, "Attempts per request").innerText());
   await page.getByRole("button", { name: "Fast failover" }).click();
   const calm = await load();
@@ -192,6 +267,7 @@ test("a cache that only expires returns stale data", async ({ page }) => {
 
 test("hash modulo moves more keys than consistent hashing", async ({ page }) => {
   await open(page, "/systems/sharding/");
+  await page.getByText("All numbers").click();
   const moved = async () => Number.parseInt(await reading(page, "Keys moved").innerText(), 10);
   const consistent = await moved();
   await page.getByLabel("Placement").selectOption("modulo");

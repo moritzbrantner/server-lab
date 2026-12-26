@@ -1,7 +1,7 @@
 import { CopyButton } from "@moritzbrantner/ui/components/stable/copy-button";
 import { Surface, SurfaceContent } from "@moritzbrantner/ui/shell";
 
-import { DataTable, PageHeading } from "./experiment";
+import { PageHeading } from "./experiment";
 
 const cargo = "cargo run --locked -p server-lab-native --bin";
 const programs = [
@@ -71,9 +71,50 @@ export function NativeExperiments() {
   return (
     <article className="grid gap-4">
       <PageHeading path="/native/" />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Surface aria-label="Programs">
+      <Surface aria-label="Result">
+        <SurfaceContent className="grid gap-5">
+          <p className="max-w-3xl leading-7 text-pretty">
+            <strong className="font-semibold">
+              The basic effects do, and the checks repeat them for every pull request.
+            </strong>{" "}
+            They measure round trips, lost and reordered packets, and which services still answer.
+            The checks run on one of GitHub&apos;s Linux machines, where client and server share the
+            same computer. Exact times differ between machines, so this is not a benchmark and says
+            nothing about the internet between two cities.
+          </p>
+          <ul aria-label="What the checks require" className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+            {evidence.map(([condition, method, required]) => (
+              <li key={condition} className="grid content-start gap-0.5 border-t pt-3 text-sm">
+                <span className="font-medium">{condition}</span>
+                <span className="leading-6">{required}</span>
+                <span className="text-xs text-muted-foreground">Observed with: {method}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-muted-foreground">
+            All other pages of this site use models, not measurements.{" "}
+            <a
+              className={link}
+              href="https://github.com/moritzbrantner/server-lab/actions/workflows/ci.yml"
+            >
+              See the latest runs
+            </a>
+          </p>
+        </SurfaceContent>
+      </Surface>
+      <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
+        <Surface aria-label="Programs" className="min-w-0">
           <SurfaceContent className="grid gap-5">
+            <div className="grid gap-1">
+              <h2 className="text-base font-medium">Run them yourself</h2>
+              <p className="text-sm text-muted-foreground">
+                In a clone of{" "}
+                <a className={link} href="https://github.com/moritzbrantner/server-lab">
+                  server-lab
+                </a>{" "}
+                with Rust installed. Then they measure your own computer.
+              </p>
+            </div>
             {programs.map((program) => (
               <section key={program.title} className="grid min-w-0 gap-1.5">
                 <div className="flex items-center justify-between gap-3">
@@ -94,33 +135,11 @@ export function NativeExperiments() {
           </SurfaceContent>
         </Surface>
         <div className="grid min-w-0 gap-4">
-          <Surface aria-label="Checks">
-            <SurfaceContent className="grid gap-4">
-              <DataTable
-                title="What the checks require"
-                columns={["Condition", "Observed with", "Required"]}
-                rows={evidence.map(([condition, method, required]) => [
-                  <span key="condition" className="whitespace-normal">
-                    {condition}
-                  </span>,
-                  <span key="method" className="whitespace-normal">
-                    {method}
-                  </span>,
-                  <span key="required" className="whitespace-normal">
-                    {required}
-                  </span>,
-                ])}
-              />
-              <p className="text-sm leading-6 text-muted-foreground">
-                These checks run on every pull request. Exact times differ between machines and
-                runs, so they are not a benchmark and say nothing about the internet between two
-                cities. All other pages of this site use models, not measurements.
-              </p>
-            </SurfaceContent>
-          </Surface>
           <Surface aria-label="Game servers">
             <SurfaceContent className="grid gap-3 text-sm leading-6 text-muted-foreground">
-              <h2 className="font-medium text-foreground">A game that the server decides</h2>
+              <h2 className="text-base font-medium text-foreground">
+                A game that the server decides
+              </h2>
               <p>
                 In the{" "}
                 <a

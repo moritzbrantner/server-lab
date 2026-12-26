@@ -5,7 +5,32 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { topics } from "@/lib/pages";
+import { benchmarksPage, route, topics } from "@/lib/pages";
+
+/** Leads through all pages in the suggested order. */
+function PageSteps({ path }: { path: string }) {
+  const index = route.findIndex((page) => page.path === path);
+  if (index < 0) return null;
+  const step = (label: string, page: (typeof route)[number] | undefined, side: string) =>
+    page ? (
+      <Link
+        href={page.path}
+        className={`grid min-h-10 min-w-0 content-center gap-0.5 rounded-md border bg-background px-3 py-2 hover:border-foreground/40 ${side}`}
+      >
+        <span className="text-xs text-muted-foreground">{label}</span>
+        <span className="text-sm font-medium">{page.title}</span>
+      </Link>
+    ) : null;
+  return (
+    <nav aria-label="Previous and next page" className="grid grid-cols-2 gap-3 border-t pt-4">
+      <p className="col-span-2 text-sm text-muted-foreground">
+        Page {index + 1} of {route.length} in the suggested order
+      </p>
+      {step("Previous", route[index - 1], "")}
+      {step("Next", route[index + 1], "col-start-2 text-right")}
+    </nav>
+  );
+}
 
 export function LabShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -23,7 +48,11 @@ export function LabShell({ children }: { children: ReactNode }) {
           href: topic.pages[0].path,
           active: topic === current,
         })),
-        { label: "Benchmarks", href: "/benchmarks/", active: pathname === "/benchmarks/" },
+        {
+          label: benchmarksPage.label,
+          href: benchmarksPage.path,
+          active: pathname === benchmarksPage.path,
+        },
       ]}
       builtWith={[
         {
@@ -65,6 +94,7 @@ export function LabShell({ children }: { children: ReactNode }) {
             </nav>
           ) : null}
           {children}
+          <PageSteps path={pathname} />
         </PageContent>
       </PageShell>
     </ShowcaseShell>
