@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@moritzbrantner/ui/components/stable/button";
-import { ArrowDownIcon, ArrowUpIcon, Trash2Icon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -12,19 +12,18 @@ import {
   readTwoRegionView,
 } from "@/lib/two-region-list";
 
-import {
-  Experiment,
-  Findings,
-  Presets,
-  Readings,
-  SelectControl,
-  SwitchControl,
-} from "./experiment";
+import { Experiment, Readings, SelectControl, SwitchControl } from "./experiment";
 
 type Rule = "leader" | "every-region";
 const rules: Record<Rule, string> = {
   leader: "Only Frankfurt",
   "every-region": "Both regions",
+};
+const ruleHints: Record<Rule, string> = {
+  leader:
+    "There is one order of edits, so nothing has to be merged. While the link is cut, Virginia can read its old list but not change it.",
+  "every-region":
+    "Each region confirms edits at once, also while the link is cut. The lists differ until it returns, and one of two conflicting edits loses.",
 };
 const regionNames = ["Frankfurt", "Virginia"] as const;
 
@@ -33,7 +32,8 @@ export function TwoWritersExperiment() {
   const [rule, setRule] = useState<Rule>("every-region");
   const [view, setView] = useState<TwoRegionView>();
   const [message, setMessage] = useState("");
-  const [error, setError] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   const start = (nextRule: Rule) => {
     list.current?.free();
@@ -60,37 +60,72 @@ export function TwoWritersExperiment() {
     let live = true;
     loadTwoRegionList().then(
       () => live && start("every-region"),
-      (cause: unknown) => live && setError(`The Rust module did not load: ${String(cause)}`),
+      () => live && setFailed(true),
     );
     return () => {
       live = false;
       list.current?.free();
       list.current = null;
     };
-  }, []);
+  }, [attempt]);
 
   const unsent = view?.regions.reduce((sum, region) => sum + region.unsent, 0) ?? 0;
   const state = !view
-    ? (error ?? "Loading the Rust module")
+    ? failed
+      ? "The list could not be loaded. Check the connection and try again."
+      : "Loading the list"
     : view.sameState
       ? "Both regions show the same list."
       : `The lists differ. ${unsent} ${unsent === 1 ? "edit is" : "edits are"} waiting for the link.`;
+
+  const examples: readonly (readonly [string, () => void])[] = [
+    [
+      "Same item moved",
+      () => {
+        start(rule);
+        change((current) => current.set_connected(false));
+        write(0, (current) => current.move_item(0, "Forest", 0));
+        write(1, (current) => current.move_item(1, "Forest", 3));
+      },
+    ],
+    [
+      "Moved and removed",
+      () => {
+        start(rule);
+        change((current) => current.set_connected(false));
+        write(0, (current) => current.move_item(0, "Castle", 0));
+        write(1, (current) => current.remove_item(1, "Castle"));
+      },
+    ],
+  ];
 
   return (
     <Experiment
       path="/replication/two-writers/"
       note="The list and its merge rules are the movable list from CRDT Lab, running here as WebAssembly. When both regions move the same item, both agree on one of the two positions. The other move is lost, although it was confirmed."
+      presets={
+        <div role="group" aria-label="Examples" className="flex flex-wrap gap-2">
+          {examples.map(([label, apply]) => (
+            <Button key={label} size="sm" variant="outline" disabled={!view} onClick={apply}>
+              {label}
+            </Button>
+          ))}
+          <Button size="sm" variant="ghost" disabled={!view} onClick={() => start(rule)}>
+            <RotateCcwIcon />
+            Start again
+          </Button>
+        </div>
+      }
+      result={
+        <span data-same-state={view?.sameState}>
+          {state} {message}
+        </span>
+      }
       controls={
         <>
-          <SelectControl
-            label="Who accepts edits"
-            value={rule}
-            options={rules}
-            disabled={!view}
-            onChange={start}
-          />
           <SwitchControl
             label="Link between the regions"
+            hint="Without it, each region keeps its edits until the link returns."
             checked={view?.connected ?? true}
             disabled={!view}
             onChange={(connected) => {
@@ -98,68 +133,43 @@ export function TwoWritersExperiment() {
               change((current) => current.set_connected(connected));
             }}
           />
-          <Presets
+          <SelectControl
+            label="Who accepts edits"
+            value={rule}
+            options={rules}
+            hints={ruleHints}
             disabled={!view}
-            items={[
-              [
-                "Same item moved",
-                () => {
-                  start(rule);
-                  change((current) => current.set_connected(false));
-                  write(0, (current) => current.move_item(0, "Forest", 0));
-                  write(1, (current) => current.move_item(1, "Forest", 3));
-                },
-              ],
-              [
-                "Moved and removed",
-                () => {
-                  start(rule);
-                  change((current) => current.set_connected(false));
-                  write(0, (current) => current.move_item(0, "Castle", 0));
-                  write(1, (current) => current.remove_item(1, "Castle"));
-                },
-              ],
-              ["Start again", () => start(rule)],
-            ]}
+            onChange={start}
           />
         </>
       }
     >
-      <p role="status" data-same-state={view?.sameState} className="text-sm">
-        {state} {message}
-      </p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {regionNames.map((name, region) => (
-          <RegionList
-            key={name}
-            name={name}
-            view={view?.regions[region]}
-            onMove={(item, index) =>
-              write(region, (current) => current.move_item(region, item, index))
-            }
-            onRemove={(item) => write(region, (current) => current.remove_item(region, item))}
-          />
-        ))}
-      </div>
-      <Findings
-        items={
-          rule === "leader"
-            ? [
-                ["One leader", "There is one order of edits, so nothing has to be merged."],
-                [
-                  "The price",
-                  "While the link is cut, Virginia can read its old list but not change it.",
-                ],
-              ]
-            : [
-                ["Both regions", "Each region confirms edits at once, also while the link is cut."],
-                [
-                  "The price",
-                  "The lists differ until the link returns, and one of two conflicting edits loses.",
-                ],
-              ]
-        }
-      />
+      {failed ? (
+        <Button
+          variant="outline"
+          className="justify-self-start"
+          onClick={() => {
+            setFailed(false);
+            setAttempt((count) => count + 1);
+          }}
+        >
+          Try again
+        </Button>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {regionNames.map((name, region) => (
+            <RegionList
+              key={name}
+              name={name}
+              view={view?.regions[region]}
+              onMove={(item, index) =>
+                write(region, (current) => current.move_item(region, item, index))
+              }
+              onRemove={(item) => write(region, (current) => current.remove_item(region, item))}
+            />
+          ))}
+        </div>
+      )}
     </Experiment>
   );
 }
