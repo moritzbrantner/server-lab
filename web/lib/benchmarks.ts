@@ -28,7 +28,7 @@ export function conclusion(workload: Workload): [answer: string, comparison: str
     case "sharding":
       return [
         "A ring of hashes moves the fewest keys.",
-        `When a ninth node joins ${size} keys, a ring with 100 points per node moves ${count("ring-100", "moved_keys")} of them. Hash modulo moves ${count("modulo", "moved_keys")}. One point per node also moves few, but leaves ${count("ring-1", "fullest_node_keys")} keys on the fullest node.`,
+        `When a ninth node joins, a ring with 100 points per node moves ${count("ring-100", "moved_keys")} of ${size} keys.Hash modulo moves ${count("modulo", "moved_keys")}. One point per node also moves few, but leaves ${count("ring-1", "fullest_node_keys")} keys on the fullest node.`,
       ];
     case "slow-replica":
       return [

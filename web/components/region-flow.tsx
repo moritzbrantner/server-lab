@@ -35,7 +35,7 @@ export function RegionFlow({ result }: { result: GlobalIngressResult }) {
         role="img"
         aria-label={`Where the players end up. ${summary || "No region works."}`}
         viewBox={`0 0 ${width} ${rowHeight * 3 + 24}`}
-        className="w-full max-w-2xl fill-foreground text-[12px]"
+        className="w-full max-w-lg fill-foreground text-[12px]"
       >
         <text x={0} y={12} className="fill-muted-foreground">
           Players in
