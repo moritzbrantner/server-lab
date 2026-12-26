@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import contract from "../../../.performance/contract.json";
-import { committedRows, countDifferences, findWorkload } from "../../lib/benchmarks";
+import { committedRows, conclusion, countDifferences, findWorkload } from "../../lib/benchmarks";
 import { runWorkload, workloads } from "../../lib/workloads";
 
 test("the contract names every workload, variant, size and count", () => {
@@ -22,6 +22,32 @@ test("the contract names every workload, variant, size and count", () => {
       counts: [useful, ...induced].map((quantity) => quantity.id),
     })),
   );
+});
+
+test("the conclusions name the best variant of the committed counts", () => {
+  const best = {
+    sharding: "ring-100",
+    "slow-replica": "least-connections",
+    "host-failure": "rendezvous",
+  };
+  const metric = {
+    sharding: "moved_keys",
+    "slow-replica": "dropped",
+    "host-failure": "extra_moves",
+  };
+  for (const workload of workloads) {
+    const id = workload.id as keyof typeof best;
+    const [answer, comparison] = conclusion(workload);
+    expect(answer).toEndWith(".");
+    const largest = committedRows(workload).filter(
+      ({ size }) => size === Math.max(...workload.size.values),
+    );
+    const winner = largest.find(({ variant }) => variant === best[id])!.counts[metric[id]];
+    expect(comparison).toContain(winner.toLocaleString("en"));
+    // One ring point per node moves even fewer keys, which the text says.
+    const others = largest.filter(({ variant }) => variant !== best[id] && variant !== "ring-1");
+    for (const { counts } of others) expect(winner).toBeLessThan(counts[metric[id]]);
+  }
 });
 
 test("a different count is noticed", () => {
